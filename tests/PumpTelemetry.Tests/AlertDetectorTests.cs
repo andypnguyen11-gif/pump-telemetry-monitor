@@ -210,4 +210,55 @@ public class AlertDetectorTests
 
         Assert.Empty(_detector.CheckSilence());
     }
+
+    [Fact]
+    public void Wall_clock_jumping_forward_does_not_make_a_sending_device_look_silent()
+    {
+        var clock = new JumpingClock(Start);
+        var detector = new AlertDetector(new AlertOptions(), clock);
+        detector.Process(Reading("pump-1", 1));
+
+        clock.StepWallClock(TimeSpan.FromSeconds(10));
+
+        Assert.Empty(detector.CheckSilence());
+    }
+
+    [Fact]
+    public void Wall_clock_jumping_back_does_not_hide_a_silent_device()
+    {
+        var clock = new JumpingClock(Start);
+        var detector = new AlertDetector(new AlertOptions(), clock);
+        detector.Process(Reading("pump-1", 1));
+
+        clock.StepWallClock(TimeSpan.FromHours(-1));
+        clock.Advance(TimeSpan.FromSeconds(6));
+
+        var alert = Assert.Single(detector.CheckSilence());
+        Assert.Equal(AlertType.DeviceSilent, alert.Type);
+        Assert.Equal("no reading for 6.0 s", alert.Detail);
+    }
+
+    /// <summary>
+    /// A clock whose wall time can be stepped without any time passing, as happens when the system clock
+    /// is corrected. FakeTimeProvider cannot do this: it moves the wall time and the elapsed time together.
+    /// </summary>
+    private sealed class JumpingClock(DateTimeOffset start) : TimeProvider
+    {
+        private DateTimeOffset _utcNow = start;
+        private long _elapsedTicks;
+
+        public override long TimestampFrequency => TimeSpan.TicksPerSecond;
+
+        public override DateTimeOffset GetUtcNow() => _utcNow;
+
+        public override long GetTimestamp() => _elapsedTicks;
+
+        public void Advance(TimeSpan amount)
+        {
+            _utcNow += amount;
+            _elapsedTicks += amount.Ticks;
+        }
+
+        public void StepWallClock(TimeSpan amount) => _utcNow += amount;
+    }
 }
