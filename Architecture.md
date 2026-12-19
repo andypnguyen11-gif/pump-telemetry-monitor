@@ -35,7 +35,7 @@ flowchart TB
 
         subgraph models["Models/"]
             reading["TelemetryReading"]
-            message["TelemetryMessage<br/>reading or tick"]
+            message["TelemetryMessage<br/>reading or tick, each with a monotonic timestamp"]
             alert["Alert"]
         end
     end
@@ -67,12 +67,12 @@ flowchart TB
     program -.->|"reads totals at exit"| stats
 
     profile -.->|"configures"| sim
-    sim ==>|"TelemetryReading"| channel
-    watchdog ==>|"Tick"| channel
+    sim ==>|"TelemetryReading, stamped on receipt"| channel
+    watchdog ==>|"Tick, stamped when written"| channel
     channel ==>|"messages in arrival order"| consumer
     channel -.->|"dropped readings, counted on producer threads"| stats
 
-    consumer ==>|"Process(reading) or CheckSilence()"| detector
+    consumer ==>|"Process(reading, stamp) or CheckSilence(stamp)"| detector
     options -.->|"configures"| detector
     detector ==>|"Alert list"| consumer
     consumer ==>|"Write(alert)"| isink
@@ -120,7 +120,7 @@ sequenceDiagram
     loop every 100 to 500 ms per device
         Devices->>Channel: write TelemetryReading
         Channel->>Consumer: next message
-        Consumer->>Detector: Process(reading)
+        Consumer->>Detector: Process(reading, received timestamp)
         Detector->>Consumer: alerts, if any
         Consumer->>Console: print alert
     end
@@ -128,7 +128,7 @@ sequenceDiagram
     loop every second
         Watchdog->>Channel: write Tick
         Channel->>Consumer: next message
-        Consumer->>Detector: CheckSilence()
+        Consumer->>Detector: CheckSilence(tick timestamp)
         Detector->>Consumer: DeviceSilent alerts, if any
         Consumer->>Console: print alert
     end
@@ -158,6 +158,7 @@ sequenceDiagram
 - **Bounded channel with DropOldest.** Producers never wait on a slow consumer and memory is capped. The cost is that readings can be dropped under sustained overload, so drops are counted and printed at shutdown.
 - **Ticks through the channel.** Silence checks run on the consumer like every other message, so no timer thread touches detector state.
 - **Elapsed time for silence.** The quiet time comes from a monotonic timestamp, not from two times of day, so a correction to the system clock cannot fake a silence or hide a real one.
+- **Stamped on the way in.** Readings and ticks carry the timestamp taken when they were written to the channel, and the silence check compares those two stamps. How long a message waited in the channel does not matter, so a consumer that falls behind cannot fake a silence or hide a real one.
 - **One shared counter.** The drop callback runs on producer threads, so the dropped readings counter is the only state updated with `Interlocked`.
 - **Plain `Main`.** The shutdown order is visible in one file: cancel, await producers and the watchdog, complete the writer, await the consumer. A producer or the consumer ending early starts the same shutdown, so a failure stops the app.
 - **Scaling path.** To go beyond one consumer, partition by DeviceId into one channel and one detector per partition. Per-device order is preserved and the detector stays lock free.

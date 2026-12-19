@@ -37,8 +37,8 @@ DeviceSimulator x4 ──┐
 SilenceWatchdog ─────┘    bounded, DropOldest           single consumer       plain class       console
 ```
 
-- **`DeviceSimulator`**: one task per device. It builds a reading, writes it to the channel, and waits 100 to 500 ms.
-- **`SilenceWatchdog`**: writes a tick message to the same channel once per second.
+- **`DeviceSimulator`**: one task per device. It builds a reading, stamps it with the time it was received, writes it to the channel, and waits 100 to 500 ms.
+- **`SilenceWatchdog`**: writes a tick message, stamped the same way, to the same channel once per second.
 - **`TelemetryPipeline`**: owns the channel and the single loop that reads it.
 - **`AlertDetector`**: a synchronous class with per-device state in a dictionary. It knows nothing about tasks, channels, or the console.
 - **`IAlertSink`**: where alerts go. The app prints them; tests collect them in a list.
@@ -66,7 +66,7 @@ SilenceWatchdog ─────┘    bounded, DropOldest           single consu
 - **Out of order:** a reading alerts when its sequence number is at or below the highest one seen for that device, so a duplicate also alerts. The mark never moves backwards: after 2, 10, 3, a reading numbered 4 still alerts.
 - **Gaps:** a jump forward (5, then 8) does not alert. A dropped reading looks like a gap, so alerting on gaps would create noise during overload.
 - **Alert text:** numbers are formatted with the invariant culture, so an alert reads the same on every machine whatever its regional settings.
-- **Silence:** measured from when the app received the last reading, not from the device's own clock. The quiet time is elapsed time from a monotonic timestamp, so a correction to the system clock cannot fake a silence or hide a real one. A device alerts once per outage and the alert resets when it sends again.
+- **Silence:** measured from when the app received the last reading, not from the device's own clock. Readings and ticks are stamped when they are written to the channel, and the quiet time is the gap between those two stamps. A consumer that falls behind, for example while console output is paused, therefore cannot make a sending device look silent or hide a silent one. The quiet time is elapsed time from a monotonic timestamp, so a correction to the system clock cannot fake a silence or hide a real one. A device alerts once per outage and the alert resets when it sends again.
 
 ## Known limitations
 
@@ -77,10 +77,10 @@ SilenceWatchdog ─────┘    bounded, DropOldest           single consu
 
 ## Tests
 
-46 tests run in well under a second, and none of them sleeps to wait for a result.
+49 tests run in well under a second, and none of them sleeps to wait for a result.
 
-- **Detector:** pressure boundaries, ordering, duplicates, gaps, independent devices, silence, and alert text that stays the same under a different culture. Silence tests use `FakeTimeProvider` to move the clock, and a small test clock to step the time of day on its own.
-- **Simulator:** the logic lives in `NextReading()` and `NextDelay()`, which never wait, so tests call them directly: sequence numbers, each fault, delay ranges, and repeatability from a seed.
+- **Detector:** pressure boundaries, ordering, duplicates, gaps, independent devices, silence, a consumer that falls behind, and alert text that stays the same under a different culture. Silence tests use `FakeTimeProvider` to move the clock, and a small test clock to step the time of day on its own.
+- **Simulator:** the logic lives in `NextReading()`, `NextMessage()`, and `NextDelay()`, which never wait, so tests call them directly: sequence numbers, each fault, delay ranges, and repeatability from a seed.
 - **Pipeline:**
   - Ordering under load: 5 producers write 1,000 readings each in parallel; exactly 5,000 are processed with no out-of-order alerts.
   - Drop accounting: 25 readings into a channel of 10 before the consumer starts; exactly 15 are dropped and the newest 10 are processed.

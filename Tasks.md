@@ -60,8 +60,9 @@ pump-telemetry-monitor/
 - [x] PR 7: README and cleanup (30 min)
 - [x] PR 8: Review fixes (30 min)
 - [x] PR 9: Second review fixes (20 min)
+- [x] PR 10: Silence measured between receive stamps (30 min)
 
-Estimated total: 4 hours 30 minutes.
+Estimated total: 5 hours.
 
 ## PR 1: Project scaffold
 
@@ -311,3 +312,31 @@ Goal: fix two edge cases found by a second review, each starting with a failing 
   - Edit: `CLAUDE.md`
 
 Done when: the three new tests pass and every earlier test still passes unchanged.
+
+## PR 10: Silence measured between receive stamps
+
+Branch: `fix/silence-from-receive-time` · Estimate: 30 min
+
+Goal: a consumer that falls behind, for example while console output is paused, can no longer raise a false silence alert or hide a real one.
+
+- [x] Readings and ticks carry the monotonic timestamp taken when they were written to the channel
+  - Edit: `src/PumpTelemetry/Models/TelemetryMessage.cs`
+  - Edit: `src/PumpTelemetry/Simulation/DeviceSimulator.cs` (`NextMessage()` stamps the reading)
+  - Edit: `src/PumpTelemetry/Pipeline/SilenceWatchdog.cs`
+- [x] The detector measures silence between those two stamps, not from when the consumer handled the reading
+  - Edit: `src/PumpTelemetry/Alerts/AlertDetector.cs`
+  - Edit: `src/PumpTelemetry/Pipeline/TelemetryPipeline.cs`
+- [x] Tests
+  - Edit: `tests/PumpTelemetry.Tests/AlertDetectorTests.cs`
+  - Edit: `tests/PumpTelemetry.Tests/DeviceSimulatorTests.cs`
+  - Edit: `tests/PumpTelemetry.Tests/TelemetryPipelineTests.cs`
+  - [x] A tick that waited in the channel does not make a sending device look silent
+  - [x] A reading and a tick that both waited still raise the alert for a device that was silent
+  - [x] `NextMessage()` stamps the reading with the time it was received
+  - [x] The pipeline passes both stamps to the detector
+- [x] Bring the README, the architecture notes, and the AI context file in line
+  - Edit: `README.md`
+  - Edit: `Architecture.md`
+  - Edit: `CLAUDE.md`
+
+Done when: the new tests pass and every earlier test still passes.
