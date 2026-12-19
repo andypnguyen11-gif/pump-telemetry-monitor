@@ -67,16 +67,17 @@ Goal: an empty solution that builds and runs one placeholder test, so every late
 
 - [x] Create the GitHub repository with a neutral name and description
 - [x] Add the gitignore, this task list, the architecture notes, and the AI context file
-- [ ] Create the solution file
+- [x] Create the solution file
   - Create: `PumpTelemetry.slnx`
-- [ ] Create the console project targeting .NET 10 with nullable enabled and warnings as errors
+- [x] Create the console project targeting .NET 10 with nullable enabled and warnings as errors
   - Create: `src/PumpTelemetry/PumpTelemetry.csproj`
   - Create: `src/PumpTelemetry/Program.cs` (placeholder that prints one line)
-- [ ] Create the xUnit test project and reference the console project
+- [x] Create the xUnit test project and reference the console project
   - Create: `tests/PumpTelemetry.Tests/PumpTelemetry.Tests.csproj`
-- [ ] Add both projects to the solution
+  - Create: `tests/PumpTelemetry.Tests/PlaceholderTests.cs` (one passing test, removed in PR 2)
+- [x] Add both projects to the solution
   - Edit: `PumpTelemetry.slnx`
-- [ ] Add a one-line README stub
+- [x] Add a one-line README stub
   - Create: `README.md`
 
 Done when: `dotnet build` and `dotnet test` both succeed from a fresh clone.
@@ -104,6 +105,7 @@ Goal: the core rules for pressure and ordering, as a plain synchronous class wit
   - [ ] State is tracked per device in a plain dictionary
 - [ ] Unit tests
   - Create: `tests/PumpTelemetry.Tests/AlertDetectorTests.cs`
+  - Delete: `tests/PumpTelemetry.Tests/PlaceholderTests.cs`
   - [ ] Pressure above threshold alerts
   - [ ] Pressure at or below threshold does not alert
   - [ ] In-order readings do not alert
