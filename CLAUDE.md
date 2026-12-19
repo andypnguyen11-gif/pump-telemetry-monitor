@@ -40,11 +40,12 @@ Data flows one way: device simulators and the silence watchdog write to one chan
 
 - **One consumer owns all alert state.** `AlertDetector` is a plain synchronous class with per-device state in a `Dictionary`. It has no locks and no reference to tasks, channels, or the console.
 - **No extra concurrency machinery.** Do not add `lock`, `ConcurrentDictionary`, `Task.Run` wrappers, or new threads. The single consumer makes them unnecessary.
+- **Alerts are written one at a time.** An alert that cannot be written is reported and the message is counted as failed once, after the other alerts from that message have been written.
 - **One exception: the dropped readings counter.** The channel's drop callback runs on producer threads, so that counter uses `Interlocked`. It counts dropped readings only, not dropped ticks.
 - **Producers never wait.** The channel is bounded with `DropOldest`. Capacity is a constructor parameter (default 1,000) so tests can choose it.
 - **Silence checks go through the channel.** The watchdog writes a tick message once per second. It never touches detector state directly.
 - **Shutdown order is fixed.** Cancel the token, await every producer and the watchdog, complete the writer, then await the consumer. A producer that fails cancels the token too, so a failure stops the app instead of going unnoticed. The consumer reads until the channel completes and takes no cancellation token on the read, so buffered readings are never lost.
-- **Time comes from `TimeProvider`.** Use `DateTimeOffset` in UTC from `TimeProvider.GetUtcNow()`. Never use `DateTime.Now`.
+- **Time comes from `TimeProvider`.** Use `DateTimeOffset` in UTC from `TimeProvider.GetUtcNow()` for a time of day, such as the timestamp on a reading or an alert. Measure elapsed time with `TimeProvider.GetTimestamp()` and `GetElapsedTime()`, because the time of day can jump when the system clock is corrected. Never use `DateTime.Now`.
 - **Randomness is per device.** Each simulator owns one seeded `Random`. `Random` is not thread safe, and seeds keep runs repeatable.
 - **Settings live in code.** Thresholds and timeouts are defaults on `AlertOptions`. Do not add config files or command line parsing.
 - **Interfaces need a reason.** `IAlertSink` exists so tests can collect alerts. Do not add an interface that has only one implementation and no test that needs it.
@@ -54,14 +55,14 @@ Data flows one way: device simulators and the silence watchdog write to one chan
 - **Pressure:** every reading above the threshold alerts. A reading exactly at the threshold does not. There is no cooldown.
 - **Out of order:** a reading alerts when its sequence number is at or below the highest one seen for that device. A duplicate therefore alerts. The highest value seen does not move backwards.
 - **Gaps:** a jump forward (5, then 8) does not alert and is not tracked.
-- **Silence:** a device alerts once when it has been quiet for more than 5 seconds, measured from the time the app received its last reading. The alert resets when the device sends again. A device that has never sent a reading is not tracked.
+- **Silence:** a device alerts once when it has been quiet for more than 5 seconds, measured as elapsed time from when the app received its last reading. The alert resets when the device sends again. A device that has never sent a reading is not tracked.
 
 ## Testing
 
 Every change ships with tests. A change without tests is not done.
 
 - No real waiting. Never use `Task.Delay` or `Thread.Sleep` to wait for a result. A test that needs a running loop waits for its first message or alert, with a timeout.
-- Use `FakeTimeProvider` to drive time in detector tests only. Never use a fake clock to drive timers or delays in the real async pipeline. A pipeline test may use one purely as a source of timestamps.
+- Use `FakeTimeProvider` to drive time in detector tests only. The one exception is the test clock in `AlertDetectorTests` that steps the time of day without any time passing, which `FakeTimeProvider` cannot do. Never use a fake clock to drive timers or delays in the real async pipeline. A pipeline test may use one purely as a source of timestamps.
 - Test the simulator's behavior through `NextReading()` and `NextDelay()`, which never wait. Its loop has one test: it stops cleanly on cancellation. The watchdog has the same single test.
 - Pipeline tests complete the writer and await the consumer task with a timeout.
 - Each test has one exact expected result. Range checks are only for values that are random by design, such as a simulated pressure.
