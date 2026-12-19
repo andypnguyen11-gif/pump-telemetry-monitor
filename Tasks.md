@@ -59,8 +59,9 @@ pump-telemetry-monitor/
 - [x] PR 6: Program wiring, console output, and graceful shutdown (30 min)
 - [x] PR 7: README and cleanup (30 min)
 - [x] PR 8: Review fixes (30 min)
+- [x] PR 9: Second review fixes (20 min)
 
-Estimated total: 4 hours 10 minutes.
+Estimated total: 4 hours 30 minutes.
 
 ## PR 1: Project scaffold
 
@@ -283,6 +284,27 @@ Goal: fix two weaknesses found by a review of the finished code, each starting w
   - Edit: `tests/PumpTelemetry.Tests/AlertDetectorTests.cs`
   - [x] The system clock jumping forward does not make a sending device look silent
   - [x] The system clock jumping back does not hide a silent device
+- [x] Bring the README, the architecture notes, and the AI context file in line
+  - Edit: `README.md`
+  - Edit: `Architecture.md`
+  - Edit: `CLAUDE.md`
+
+Done when: the three new tests pass and every earlier test still passes unchanged.
+
+## PR 9: Second review fixes
+
+Branch: `fix/invariant-alert-text-and-consumer-failure` · Estimate: 20 min
+
+Goal: fix two edge cases found by a second review, each starting with a failing test.
+
+- [x] Alert text no longer depends on the machine's regional settings
+  - Edit: `src/PumpTelemetry/Alerts/AlertDetector.cs`
+  - Edit: `tests/PumpTelemetry.Tests/AlertDetectorTests.cs`
+  - [x] Pressure and silence details use the invariant culture
+- [x] A consumer that fails stops the app instead of going unnoticed
+  - Edit: `src/PumpTelemetry/Program.cs`
+  - Edit: `tests/PumpTelemetry.Tests/ProgramTests.cs`
+  - [x] The consumer is watched alongside the producers, and its failure is surfaced after shutdown
 - [x] Bring the README, the architecture notes, and the AI context file in line
   - Edit: `README.md`
   - Edit: `Architecture.md`
