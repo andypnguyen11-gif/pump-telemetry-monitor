@@ -1,3 +1,4 @@
+using System.Globalization;
 using Microsoft.Extensions.Time.Testing;
 using PumpTelemetry.Alerts;
 using PumpTelemetry.Models;
@@ -236,6 +237,40 @@ public class AlertDetectorTests
         var alert = Assert.Single(detector.CheckSilence());
         Assert.Equal(AlertType.DeviceSilent, alert.Type);
         Assert.Equal("no reading for 6.0 s", alert.Detail);
+    }
+
+    [Fact]
+    public void Pressure_alert_text_does_not_depend_on_the_machine_culture()
+    {
+        var alerts = WithCulture("de-DE", () => _detector.Process(Reading("pump-1", sequence: 1, pressure: 130.5)));
+
+        Assert.Equal("pressure 130.5 psi is above 100.0", Assert.Single(alerts).Detail);
+    }
+
+    [Fact]
+    public void Silence_alert_text_does_not_depend_on_the_machine_culture()
+    {
+        _detector.Process(Reading("pump-1", 1));
+        _clock.Advance(TimeSpan.FromSeconds(6));
+
+        var alerts = WithCulture("de-DE", _detector.CheckSilence);
+
+        Assert.Equal("no reading for 6.0 s", Assert.Single(alerts).Detail);
+    }
+
+    // German writes a decimal comma, so it shows up any number that is formatted with the current culture.
+    private static IReadOnlyList<Alert> WithCulture(string name, Func<IReadOnlyList<Alert>> act)
+    {
+        var original = CultureInfo.CurrentCulture;
+        CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo(name);
+        try
+        {
+            return act();
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = original;
+        }
     }
 
     /// <summary>

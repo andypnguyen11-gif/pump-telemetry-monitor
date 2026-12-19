@@ -1,3 +1,4 @@
+using System.Globalization;
 using PumpTelemetry.Models;
 
 namespace PumpTelemetry.Alerts;
@@ -20,7 +21,10 @@ public sealed class AlertDetector(AlertOptions options, TimeProvider timeProvide
                 AlertType.PressureHigh,
                 reading.DeviceId,
                 reading.Timestamp,
-                $"pressure {reading.Pressure:F1} psi is above {options.PressureThreshold:F1}"));
+                // The invariant culture keeps the decimal point the same on every machine.
+                string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"pressure {reading.Pressure:F1} psi is above {options.PressureThreshold:F1}")));
         }
 
         if (!_devices.TryGetValue(reading.DeviceId, out var device))
@@ -75,7 +79,7 @@ public sealed class AlertDetector(AlertOptions options, TimeProvider timeProvide
                 AlertType.DeviceSilent,
                 deviceId,
                 now,
-                $"no reading for {quietFor.TotalSeconds:F1} s"));
+                string.Create(CultureInfo.InvariantCulture, $"no reading for {quietFor.TotalSeconds:F1} s")));
         }
 
         return alerts;
