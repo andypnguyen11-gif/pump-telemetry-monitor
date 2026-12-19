@@ -76,10 +76,26 @@ public sealed class TelemetryPipeline
                 throw new InvalidOperationException($"Unknown message type {message.GetType().Name}");
         }
 
+        // Each alert is written on its own. The detector has already recorded these alerts (a silent
+        // device is flagged as alerted), so one that is skipped here would never be raised again.
+        List<Exception>? failures = null;
         foreach (var alert in alerts)
         {
-            _sink.Write(alert);
-            Stats.RecordAlertRaised();
+            try
+            {
+                _sink.Write(alert);
+                Stats.RecordAlertRaised();
+            }
+            catch (Exception ex)
+            {
+                (failures ??= []).Add(ex);
+            }
+        }
+
+        // Thrown only after every alert has had its turn, so the message is counted as failed once.
+        if (failures is not null)
+        {
+            throw new AggregateException(failures);
         }
     }
 
