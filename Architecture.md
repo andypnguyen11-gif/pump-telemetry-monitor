@@ -28,7 +28,7 @@ flowchart TB
 
         subgraph alerts["Alerts/"]
             options["AlertOptions<br/>threshold 100, silence 5 s"]
-            detector["AlertDetector<br/>synchronous, no locks, per-device state in a dictionary,<br/>uses TimeProvider"]
+            detector["AlertDetector<br/>synchronous, no locks, per-device state in a dictionary,<br/>uses TimeProvider, alert text in the invariant culture"]
             isink{{"IAlertSink"}}
             consolesink["ConsoleAlertSink"]
         end
@@ -159,5 +159,5 @@ sequenceDiagram
 - **Ticks through the channel.** Silence checks run on the consumer like every other message, so no timer thread touches detector state.
 - **Elapsed time for silence.** The quiet time comes from a monotonic timestamp, not from two times of day, so a correction to the system clock cannot fake a silence or hide a real one.
 - **One shared counter.** The drop callback runs on producer threads, so the dropped readings counter is the only state updated with `Interlocked`.
-- **Plain `Main`.** The shutdown order is visible in one file: cancel, await producers and the watchdog, complete the writer, await the consumer.
+- **Plain `Main`.** The shutdown order is visible in one file: cancel, await producers and the watchdog, complete the writer, await the consumer. A producer or the consumer ending early starts the same shutdown, so a failure stops the app.
 - **Scaling path.** To go beyond one consumer, partition by DeviceId into one channel and one detector per partition. Per-device order is preserved and the detector stays lock free.

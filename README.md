@@ -58,13 +58,14 @@ SilenceWatchdog ─────┘    bounded, DropOldest           single consu
   4. The consumer reads whatever is still buffered and ends on its own. It takes no cancellation token on the read, because cancelling it would throw away buffered readings.
   5. A summary line prints the totals.
 - **A failing message cannot end the loop.** An exception while handling one message is counted and written to stderr, and the consumer carries on. Each alert is written on its own, so one that cannot be written does not take the other alerts from the same message with it.
-- **A failing producer stops the app.** A producer task only ends when it is cancelled or when it fails, so the first one to end triggers the same orderly shutdown, and the failure is then reported.
+- **A failing producer or consumer stops the app.** A producer task only ends when it is cancelled or when it fails, and the consumer only ends early when it fails. The first task to end triggers the same orderly shutdown, and the failure is then reported. Without this, a consumer that had stopped would leave the devices filling the channel with readings nobody reads.
 
 ## Behavior decisions
 
 - **Pressure:** every reading strictly above the threshold (100 psi) alerts. There is no cooldown.
 - **Out of order:** a reading alerts when its sequence number is at or below the highest one seen for that device, so a duplicate also alerts. The mark never moves backwards: after 2, 10, 3, a reading numbered 4 still alerts.
 - **Gaps:** a jump forward (5, then 8) does not alert. A dropped reading looks like a gap, so alerting on gaps would create noise during overload.
+- **Alert text:** numbers are formatted with the invariant culture, so an alert reads the same on every machine whatever its regional settings.
 - **Silence:** measured from when the app received the last reading, not from the device's own clock. The quiet time is elapsed time from a monotonic timestamp, so a correction to the system clock cannot fake a silence or hide a real one. A device alerts once per outage and the alert resets when it sends again.
 
 ## Known limitations
@@ -76,9 +77,9 @@ SilenceWatchdog ─────┘    bounded, DropOldest           single consu
 
 ## Tests
 
-40 tests run in well under a second, and none of them sleeps to wait for a result.
+46 tests run in well under a second, and none of them sleeps to wait for a result.
 
-- **Detector:** pressure boundaries, ordering, duplicates, gaps, independent devices, and silence. Silence tests use `FakeTimeProvider` to move the clock, and a small test clock to step the time of day on its own.
+- **Detector:** pressure boundaries, ordering, duplicates, gaps, independent devices, silence, and alert text that stays the same under a different culture. Silence tests use `FakeTimeProvider` to move the clock, and a small test clock to step the time of day on its own.
 - **Simulator:** the logic lives in `NextReading()` and `NextDelay()`, which never wait, so tests call them directly: sequence numbers, each fault, delay ranges, and repeatability from a seed.
 - **Pipeline:**
   - Ordering under load: 5 producers write 1,000 readings each in parallel; exactly 5,000 are processed with no out-of-order alerts.
@@ -86,7 +87,7 @@ SilenceWatchdog ─────┘    bounded, DropOldest           single consu
   - Drain: readings still buffered when the writer completes are all processed.
   - A failing message is counted and the loop continues.
   - An alert that cannot be written does not lose the other alerts from the same message.
-- **Whole app:** cancelling shuts everything down cleanly and returns the totals, and a producer that fails stops the app and surfaces the error.
+- **Whole app:** cancelling shuts everything down cleanly and returns the totals, and a producer or a consumer that fails stops the app and surfaces the error.
 
 ## Scaling
 

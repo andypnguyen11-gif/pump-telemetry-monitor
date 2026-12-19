@@ -44,9 +44,10 @@ Data flows one way: device simulators and the silence watchdog write to one chan
 - **One exception: the dropped readings counter.** The channel's drop callback runs on producer threads, so that counter uses `Interlocked`. It counts dropped readings only, not dropped ticks.
 - **Producers never wait.** The channel is bounded with `DropOldest`. Capacity is a constructor parameter (default 1,000) so tests can choose it.
 - **Silence checks go through the channel.** The watchdog writes a tick message once per second. It never touches detector state directly.
-- **Shutdown order is fixed.** Cancel the token, await every producer and the watchdog, complete the writer, then await the consumer. A producer that fails cancels the token too, so a failure stops the app instead of going unnoticed. The consumer reads until the channel completes and takes no cancellation token on the read, so buffered readings are never lost.
+- **Shutdown order is fixed.** Cancel the token, await every producer and the watchdog, complete the writer, then await the consumer. A producer or a consumer that fails cancels the token too, so a failure stops the app instead of going unnoticed. The consumer reads until the channel completes and takes no cancellation token on the read, so buffered readings are never lost.
 - **Time comes from `TimeProvider`.** Use `DateTimeOffset` in UTC from `TimeProvider.GetUtcNow()` for a time of day, such as the timestamp on a reading or an alert. Measure elapsed time with `TimeProvider.GetTimestamp()` and `GetElapsedTime()`, because the time of day can jump when the system clock is corrected. Never use `DateTime.Now`.
 - **Randomness is per device.** Each simulator owns one seeded `Random`. `Random` is not thread safe, and seeds keep runs repeatable.
+- **Alert text uses the invariant culture.** Format numbers in alert details with `string.Create(CultureInfo.InvariantCulture, ...)`, so output and exact-match tests do not depend on the machine's regional settings.
 - **Settings live in code.** Thresholds and timeouts are defaults on `AlertOptions`. Do not add config files or command line parsing.
 - **Interfaces need a reason.** `IAlertSink` exists so tests can collect alerts. Do not add an interface that has only one implementation and no test that needs it.
 
