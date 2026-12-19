@@ -61,7 +61,7 @@ Data flows one way: device simulators and the silence watchdog write to one chan
 Every change ships with tests. A change without tests is not done.
 
 - No real waiting. Never use `Task.Delay` or `Thread.Sleep` to wait for a result.
-- Use `FakeTimeProvider` in detector tests only. Do not mix a fake clock with the real async pipeline.
+- Use `FakeTimeProvider` to drive time in detector tests only. Never use a fake clock to drive timers or delays in the real async pipeline. A pipeline test may use one purely as a source of timestamps.
 - Test the simulator's behavior through `NextReading()` and `NextDelay()`, which never wait. Its loop has one test: it stops cleanly on cancellation.
 - Pipeline tests complete the writer and await the consumer task with a timeout.
 - Each test has one exact expected result. Do not write assertions that pass for a range of outcomes.
