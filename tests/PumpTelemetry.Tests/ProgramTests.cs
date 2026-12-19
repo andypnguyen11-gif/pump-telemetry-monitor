@@ -1,3 +1,4 @@
+using System.Text;
 using PumpTelemetry.Alerts;
 using PumpTelemetry.Models;
 using PumpTelemetry.Simulation;
@@ -52,6 +53,55 @@ public class ProgramTests
         finally
         {
             shutdown.Cancel();
+        }
+    }
+
+    [Fact]
+    public async Task A_consumer_that_fails_shuts_everything_down_and_surfaces_the_error()
+    {
+        // The consumer survives a sink that throws by reporting the failure to stderr. When that report
+        // cannot be written either, the consumer has no way left to carry on and its loop ends.
+        const string marker = "consumer-failure-test";
+        DeviceProfile[] devices = [new() { DeviceId = "pump-1", Seed = 1, PressureSpikeEvery = 1 }];
+        using var shutdown = new CancellationTokenSource();
+        var originalError = Console.Error;
+        Console.SetError(new FailingErrorWriter(originalError, marker));
+
+        try
+        {
+            var run = Program.RunAsync(devices, new ThrowingSink(marker), TimeProvider.System, shutdown);
+
+            await Assert.ThrowsAsync<IOException>(() => run.WaitAsync(Timeout));
+            Assert.True(shutdown.IsCancellationRequested);
+        }
+        finally
+        {
+            shutdown.Cancel();
+            Console.SetError(originalError);
+        }
+    }
+
+    private sealed class ThrowingSink(string message) : IAlertSink
+    {
+        public void Write(Alert alert) => throw new InvalidOperationException(message);
+    }
+
+    /// <summary>
+    /// Stands in for a stderr that can no longer be written to. Console.Error is shared by every test in
+    /// the process, so it fails only for this test's own lines and passes everything else through.
+    /// </summary>
+    private sealed class FailingErrorWriter(TextWriter inner, string marker) : TextWriter
+    {
+        public override Encoding Encoding => inner.Encoding;
+
+        public override void WriteLine(string? value)
+        {
+            if (value is not null && value.Contains(marker, StringComparison.Ordinal))
+            {
+                throw new IOException("stderr is closed");
+            }
+
+            inner.WriteLine(value);
         }
     }
 
