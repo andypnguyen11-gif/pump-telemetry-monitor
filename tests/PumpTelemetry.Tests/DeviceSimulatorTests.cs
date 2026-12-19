@@ -27,6 +27,16 @@ public class DeviceSimulatorTests
     }
 
     [Fact]
+    public void Fault_setting_of_zero_means_the_fault_is_off()
+    {
+        var simulator = Simulator(Healthy() with { PressureSpikeEvery = 0, SequenceSwapEvery = 0, SilenceEvery = 0 });
+
+        var readings = Take(simulator, 5);
+
+        Assert.Equal([1L, 2, 3, 4, 5], readings.Select(r => r.SequenceNumber));
+    }
+
+    [Fact]
     public void Healthy_readings_carry_the_device_id_and_stay_in_the_normal_ranges()
     {
         var profile = Healthy();

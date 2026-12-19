@@ -64,7 +64,7 @@ public sealed class DeviceSimulator(DeviceProfile profile, TimeProvider timeProv
     }
 
     private static bool IsDue(int? every, long readingCount) =>
-        every is { } n && readingCount > 0 && readingCount % n == 0;
+        every is > 0 and var n && readingCount > 0 && readingCount % n == 0;
 
     private double Between(double min, double max) => min + (_random.NextDouble() * (max - min));
 }
