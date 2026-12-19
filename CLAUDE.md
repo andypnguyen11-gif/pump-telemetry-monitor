@@ -62,7 +62,7 @@ Every change ships with tests. A change without tests is not done.
 
 - No real waiting. Never use `Task.Delay` or `Thread.Sleep` to wait for a result.
 - Use `FakeTimeProvider` in detector tests only. Do not mix a fake clock with the real async pipeline.
-- Test the simulator through its pure `NextReading()` and `NextDelay()` methods, not through its loop.
+- Test the simulator's behavior through `NextReading()` and `NextDelay()`, which never wait. Its loop has one test: it stops cleanly on cancellation.
 - Pipeline tests complete the writer and await the consumer task with a timeout.
 - Each test has one exact expected result. Do not write assertions that pass for a range of outcomes.
 - Bug fixes start with a failing test that reproduces the bug.
