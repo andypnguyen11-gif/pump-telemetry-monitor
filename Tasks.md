@@ -49,8 +49,8 @@ pump-telemetry-monitor/
 
 ## PR overview
 
-- [ ] PR 1: Project scaffold (10 min)
-- [ ] PR 2: Models and reading-based alerts (45 min)
+- [x] PR 1: Project scaffold (10 min)
+- [x] PR 2: Models and reading-based alerts (45 min)
 - [ ] PR 3: Silence detection with an injectable clock (30 min)
 - [ ] PR 4: Device simulator with fault injection (30 min)
 - [ ] PR 5: Channel pipeline, watchdog, and pipeline tests (45 min)
@@ -88,32 +88,34 @@ Branch: `feat/alert-detector` · Estimate: 45 min
 
 Goal: the core rules for pressure and ordering, as a plain synchronous class with no concurrency.
 
-- [ ] Define the reading record: DeviceId, Timestamp, Pressure, Temperature, SequenceNumber
+- [x] Define the reading record: DeviceId, Timestamp, Pressure, Temperature, SequenceNumber
   - Create: `src/PumpTelemetry/Models/TelemetryReading.cs`
-- [ ] Define the channel message type: either a reading or a tick
+- [x] Define the channel message type: either a reading or a tick
   - Create: `src/PumpTelemetry/Models/TelemetryMessage.cs`
-- [ ] Define the alert record and alert type enum (PressureHigh, OutOfOrder, DeviceSilent)
+- [x] Define the alert record and alert type enum (PressureHigh, OutOfOrder, DeviceSilent)
   - Create: `src/PumpTelemetry/Models/Alert.cs`
-- [ ] Define alert settings: pressure threshold (default 100) and silence timeout (default 5 seconds)
+- [x] Define alert settings: pressure threshold (default 100) and silence timeout (default 5 seconds)
   - Create: `src/PumpTelemetry/Alerts/AlertOptions.cs`
-- [ ] Implement `AlertDetector.Process(reading)` returning zero or more alerts
+- [x] Implement `AlertDetector.Process(reading)` returning zero or more alerts
   - Create: `src/PumpTelemetry/Alerts/AlertDetector.cs`
-  - [ ] Pressure above threshold raises PressureHigh
-  - [ ] Sequence number at or below the highest seen for that device raises OutOfOrder
-  - [ ] The highest sequence number seen never moves backwards
-  - [ ] A gap does not alert and is not tracked
-  - [ ] State is tracked per device in a plain dictionary
-- [ ] Unit tests
+  - [x] Pressure above threshold raises PressureHigh
+  - [x] Sequence number at or below the highest seen for that device raises OutOfOrder
+  - [x] The highest sequence number seen never moves backwards
+  - [x] A gap does not alert and is not tracked
+  - [x] State is tracked per device in a plain dictionary
+- [x] Unit tests
   - Create: `tests/PumpTelemetry.Tests/AlertDetectorTests.cs`
   - Delete: `tests/PumpTelemetry.Tests/PlaceholderTests.cs`
-  - [ ] Pressure above threshold alerts
-  - [ ] Pressure at or below threshold does not alert
-  - [ ] In-order readings do not alert
-  - [ ] Lower sequence number alerts
-  - [ ] Duplicate sequence number alerts
-  - [ ] A gap does not alert
-  - [ ] After a late reading (2, 10, 3), the next in-order reading (11) does not alert and a stale one (4) does
-  - [ ] Two devices keep independent sequence state
+  - [x] Pressure above threshold alerts
+  - [x] Pressure at or below threshold does not alert
+  - [x] In-order readings do not alert
+  - [x] Lower sequence number alerts
+  - [x] Duplicate sequence number alerts
+  - [x] A gap does not alert
+  - [x] After a late reading (2, 10, 3), the next in-order reading (11) does not alert and a stale one (4) does
+  - [x] Two devices keep independent sequence state
+  - [x] The pressure threshold comes from `AlertOptions`
+  - [x] One reading can raise both a pressure and an out-of-order alert
 
 Done when: all detector tests pass and the detector has no reference to tasks, channels, or the console.
 
