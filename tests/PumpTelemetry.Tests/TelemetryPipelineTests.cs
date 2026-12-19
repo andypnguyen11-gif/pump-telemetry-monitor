@@ -103,8 +103,8 @@ public class TelemetryPipelineTests
     [Fact]
     public async Task Tick_after_a_quiet_period_sends_a_DeviceSilent_alert_to_the_sink()
     {
-        // The clock is only a source of timestamps here: it jumps 10 seconds each time it is read.
-        // The detector reads it once for the reading and once for the tick, so the tick sees 10 quiet seconds.
+        // The clock is only a source of timestamps here: it jumps 10 seconds each time the time of day is read.
+        // The tick reads that once, to label the alert, before it measures how long the device has been quiet.
         var clock = new FakeTimeProvider(Start) { AutoAdvanceAmount = TimeSpan.FromSeconds(10) };
         var pipeline = Pipeline(clock: clock);
 
@@ -133,6 +133,23 @@ public class TelemetryPipelineTests
         Assert.Equal(1, pipeline.Stats.MessagesFailed);
         Assert.Equal(2, pipeline.Stats.ReadingsProcessed);
         Assert.Equal(Start.AddSeconds(2), Assert.Single(sink.Alerts).Timestamp);
+    }
+
+    [Fact]
+    public async Task An_alert_that_cannot_be_written_does_not_lose_the_other_alerts_from_the_same_message()
+    {
+        var sink = new FailingOnceSink();
+        var pipeline = Pipeline(sink: sink);
+
+        // The second reading raises PressureHigh and then OutOfOrder. The sink fails on the first of the two.
+        Write(pipeline, Reading("pump-1", 5));
+        Write(pipeline, Reading("pump-1", 3, pressure: 150.0));
+        pipeline.Writer.Complete();
+        await pipeline.RunAsync().WaitAsync(Timeout);
+
+        Assert.Equal(AlertType.OutOfOrder, Assert.Single(sink.Alerts).Type);
+        Assert.Equal(1, pipeline.Stats.AlertsRaised);
+        Assert.Equal(1, pipeline.Stats.MessagesFailed);
     }
 
     [Fact]
