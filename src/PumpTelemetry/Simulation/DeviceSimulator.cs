@@ -25,6 +25,9 @@ public sealed class DeviceSimulator(DeviceProfile profile, TimeProvider timeProv
         return new TelemetryReading(profile.DeviceId, timeProvider.GetUtcNow(), pressure, temperature, SequenceNumber());
     }
 
+    /// <summary>The next reading, stamped with the moment this app received it.</summary>
+    public TelemetryMessage.Reading NextMessage() => new(NextReading(), timeProvider.GetTimestamp());
+
     public TimeSpan NextDelay() =>
         IsDue(profile.SilenceEvery, _readingCount)
             ? profile.SilenceDuration
@@ -36,7 +39,7 @@ public sealed class DeviceSimulator(DeviceProfile profile, TimeProvider timeProv
         {
             while (!cancellationToken.IsCancellationRequested)
             {
-                await writer.WriteAsync(new TelemetryMessage.Reading(NextReading()), cancellationToken);
+                await writer.WriteAsync(NextMessage(), cancellationToken);
                 await Task.Delay(NextDelay(), timeProvider, cancellationToken);
             }
         }

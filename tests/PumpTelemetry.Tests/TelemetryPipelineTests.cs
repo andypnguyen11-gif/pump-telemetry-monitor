@@ -16,8 +16,10 @@ public class TelemetryPipelineTests
     private TelemetryPipeline Pipeline(int capacity = TelemetryPipeline.DefaultCapacity, TimeProvider? clock = null, IAlertSink? sink = null) =>
         new(new AlertDetector(new AlertOptions(), clock ?? TimeProvider.System), sink ?? _sink, capacity);
 
-    private static TelemetryMessage Reading(string deviceId, long sequence, double pressure = 50.0) =>
-        new TelemetryMessage.Reading(new TelemetryReading(deviceId, Start.AddSeconds(sequence), pressure, Temperature: 40.0, sequence));
+    private static TelemetryMessage Reading(string deviceId, long sequence, double pressure = 50.0, long receivedTimestamp = 0) =>
+        new TelemetryMessage.Reading(
+            new TelemetryReading(deviceId, Start.AddSeconds(sequence), pressure, Temperature: 40.0, sequence),
+            receivedTimestamp);
 
     private static void Write(TelemetryPipeline pipeline, TelemetryMessage message) =>
         Assert.True(pipeline.Writer.TryWrite(message));
@@ -72,9 +74,9 @@ public class TelemetryPipelineTests
     {
         var pipeline = Pipeline(capacity: 2);
 
-        Write(pipeline, new TelemetryMessage.Tick());
-        Write(pipeline, new TelemetryMessage.Tick());
-        Write(pipeline, new TelemetryMessage.Tick());
+        Write(pipeline, new TelemetryMessage.Tick(Timestamp: 0));
+        Write(pipeline, new TelemetryMessage.Tick(Timestamp: 0));
+        Write(pipeline, new TelemetryMessage.Tick(Timestamp: 0));
         Write(pipeline, Reading("pump-1", 1));
         Write(pipeline, Reading("pump-1", 2));
         pipeline.Writer.Complete();
@@ -103,13 +105,13 @@ public class TelemetryPipelineTests
     [Fact]
     public async Task Tick_after_a_quiet_period_sends_a_DeviceSilent_alert_to_the_sink()
     {
-        // The clock is only a source of timestamps here: it jumps 10 seconds each time the time of day is read.
-        // The tick reads that once, to label the alert, before it measures how long the device has been quiet.
-        var clock = new FakeTimeProvider(Start) { AutoAdvanceAmount = TimeSpan.FromSeconds(10) };
+        // The clock is only a source of timestamps here: the reading and the tick are stamped 6 seconds apart.
+        var clock = new FakeTimeProvider(Start);
         var pipeline = Pipeline(clock: clock);
 
-        Write(pipeline, Reading("pump-1", 1));
-        Write(pipeline, new TelemetryMessage.Tick());
+        Write(pipeline, Reading("pump-1", 1, receivedTimestamp: clock.GetTimestamp()));
+        clock.Advance(TimeSpan.FromSeconds(6));
+        Write(pipeline, new TelemetryMessage.Tick(clock.GetTimestamp()));
         pipeline.Writer.Complete();
         await pipeline.RunAsync().WaitAsync(Timeout);
 
@@ -158,13 +160,16 @@ public class TelemetryPipelineTests
         var channel = Channel.CreateUnbounded<TelemetryMessage>();
         using var cts = new CancellationTokenSource();
         var watchdog = new SilenceWatchdog(TimeSpan.FromMilliseconds(10), TimeProvider.System);
+        var before = TimeProvider.System.GetTimestamp();
 
         var run = watchdog.RunAsync(channel.Writer, cts.Token);
         var first = await channel.Reader.ReadAsync().AsTask().WaitAsync(Timeout);
         cts.Cancel();
         await run.WaitAsync(Timeout);
 
-        Assert.IsType<TelemetryMessage.Tick>(first);
+        // The tick is stamped from the real clock, so its exact value is not known in advance.
+        var tick = Assert.IsType<TelemetryMessage.Tick>(first);
+        Assert.InRange(tick.Timestamp, before, TimeProvider.System.GetTimestamp());
         Assert.True(run.IsCompletedSuccessfully);
     }
 

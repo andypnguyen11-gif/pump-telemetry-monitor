@@ -11,7 +11,7 @@ public sealed class AlertDetector(AlertOptions options, TimeProvider timeProvide
 {
     private readonly Dictionary<string, DeviceState> _devices = [];
 
-    public IReadOnlyList<Alert> Process(TelemetryReading reading)
+    public IReadOnlyList<Alert> Process(TelemetryReading reading, long receivedTimestamp)
     {
         var alerts = new List<Alert>();
 
@@ -47,20 +47,23 @@ public sealed class AlertDetector(AlertOptions options, TimeProvider timeProvide
             device.HighestSequence = reading.SequenceNumber;
         }
 
-        // Silence is measured from when this app handled the reading, not from the device's own clock.
-        // That is the receive time unless the channel is backed up. It is a monotonic timestamp and not
-        // a time of day, so a correction to the system clock cannot fake a silence or hide a real one.
-        device.LastSeenTimestamp = timeProvider.GetTimestamp();
+        // Silence is measured from when this app received the reading, not from the device's own clock
+        // and not from when the consumer got round to it, so a backed up channel cannot distort it.
+        // It is a monotonic timestamp and not a time of day, so a correction to the system clock
+        // cannot fake a silence or hide a real one.
+        device.LastSeenTimestamp = receivedTimestamp;
         device.SilenceAlerted = false;
 
         return alerts;
     }
 
     /// <summary>
-    /// Called on every tick. Raises one alert per outage: the flag stops repeats until the device sends again.
+    /// Called on every tick, with the time the tick was written to the channel. The quiet time is the gap
+    /// between that and the device's last reading, both stamped on the way in.
+    /// Raises one alert per outage: the flag stops repeats until the device sends again.
     /// A device that has never sent a reading has no state here, so it is not tracked.
     /// </summary>
-    public IReadOnlyList<Alert> CheckSilence()
+    public IReadOnlyList<Alert> CheckSilence(long tickTimestamp)
     {
         var alerts = new List<Alert>();
         // The time of day is only the label on the alert. The elapsed time below decides whether to raise it.
@@ -68,7 +71,7 @@ public sealed class AlertDetector(AlertOptions options, TimeProvider timeProvide
 
         foreach (var (deviceId, device) in _devices)
         {
-            var quietFor = timeProvider.GetElapsedTime(device.LastSeenTimestamp);
+            var quietFor = timeProvider.GetElapsedTime(device.LastSeenTimestamp, tickTimestamp);
             if (device.SilenceAlerted || quietFor <= options.SilenceTimeout)
             {
                 continue;

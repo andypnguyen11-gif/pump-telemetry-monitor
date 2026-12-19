@@ -67,7 +67,7 @@ public class DeviceSimulatorTests
         var simulator = Simulator(Healthy() with { SequenceSwapEvery = 5 });
         var detector = new AlertDetector(new AlertOptions(), new FakeTimeProvider());
 
-        var alerts = Take(simulator, 9).SelectMany(detector.Process).ToList();
+        var alerts = Take(simulator, 9).SelectMany(reading => detector.Process(reading, receivedTimestamp: 0)).ToList();
 
         Assert.Equal(AlertType.OutOfOrder, Assert.Single(alerts).Type);
     }
@@ -129,6 +129,19 @@ public class DeviceSimulatorTests
 
         Assert.Equal(Run(seed: 42), Run(seed: 42));
         Assert.NotEqual(Run(seed: 42), Run(seed: 43));
+    }
+
+    [Fact]
+    public void NextMessage_stamps_the_reading_with_the_time_it_was_received()
+    {
+        var clock = new FakeTimeProvider();
+        var simulator = new DeviceSimulator(Healthy(), clock);
+        clock.Advance(TimeSpan.FromSeconds(3));
+
+        var message = simulator.NextMessage();
+
+        Assert.Equal(clock.GetTimestamp(), message.ReceivedTimestamp);
+        Assert.Equal(1, message.Value.SequenceNumber);
     }
 
     [Fact]
