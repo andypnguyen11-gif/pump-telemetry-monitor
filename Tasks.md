@@ -42,6 +42,7 @@ pump-telemetry-monitor/
     └── PumpTelemetry.Tests/
         ├── PumpTelemetry.Tests.csproj
         ├── AlertDetectorTests.cs
+        ├── ConsoleAlertSinkTests.cs
         ├── DeviceSimulatorTests.cs
         ├── TelemetryPipelineTests.cs
         └── CollectingAlertSink.cs
@@ -54,7 +55,7 @@ pump-telemetry-monitor/
 - [x] PR 3: Silence detection with an injectable clock (30 min)
 - [x] PR 4: Device simulator with fault injection (30 min)
 - [x] PR 5: Channel pipeline, watchdog, and pipeline tests (45 min)
-- [ ] PR 6: Program wiring, console output, and graceful shutdown (30 min)
+- [x] PR 6: Program wiring, console output, and graceful shutdown (30 min)
 - [ ] PR 7: README and cleanup (30 min)
 
 Estimated total: 3 hours 40 minutes.
@@ -218,19 +219,20 @@ Branch: `feat/console-app` · Estimate: 30 min
 
 Goal: a runnable demo that shows all three alerts within about 30 seconds and exits cleanly on Ctrl+C.
 
-- [ ] Implement the console sink: one line per alert with time, device, type, and triggering value, colored by type
+- [x] Implement the console sink: one line per alert with time, device, type, and triggering value, colored by type
   - Create: `src/PumpTelemetry/Alerts/ConsoleAlertSink.cs`
-- [ ] Wire everything together
+  - Create: `tests/PumpTelemetry.Tests/ConsoleAlertSinkTests.cs` (line format)
+- [x] Wire everything together
   - Edit: `src/PumpTelemetry/Program.cs`
-  - [ ] Define 4 device profiles: one healthy, one with pressure spikes, one with a sequence swap, one that goes silent for 7 seconds
-  - [ ] Start the pipeline consumer, the watchdog, and one task per device
-  - [ ] Handle `Console.CancelKeyPress` with `e.Cancel = true` and cancel the shared token
-  - [ ] Shutdown order: await producers and watchdog, complete the writer, await the consumer
-  - [ ] Print a summary line with readings processed, alerts raised, and readings dropped
-- [ ] Manual check
-  - [ ] All three alert types appear within 30 seconds
-  - [ ] The silence alert prints once and clears when the device returns
-  - [ ] Ctrl+C exits with code 0, no stack trace, and a summary
+  - [x] Define 4 device profiles: one healthy, one with pressure spikes, one with a sequence swap, one that goes silent for 7 seconds
+  - [x] Start the pipeline consumer, the watchdog, and one task per device
+  - [x] Handle `Console.CancelKeyPress` with `e.Cancel = true` and cancel the shared token
+  - [x] Shutdown order: await producers and watchdog, complete the writer, await the consumer
+  - [x] Print a summary line with readings processed, alerts raised, readings dropped, and messages failed
+- [x] Manual check
+  - [x] All three alert types appear within 30 seconds
+  - [x] The silence alert prints once and clears when the device returns
+  - [x] Ctrl+C exits with code 0, no stack trace, and a summary
 
 Done when: the manual check passes twice in a row with the same output shape.
 
