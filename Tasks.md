@@ -52,7 +52,7 @@ pump-telemetry-monitor/
 - [x] PR 1: Project scaffold (10 min)
 - [x] PR 2: Models and reading-based alerts (45 min)
 - [x] PR 3: Silence detection with an injectable clock (30 min)
-- [ ] PR 4: Device simulator with fault injection (30 min)
+- [x] PR 4: Device simulator with fault injection (30 min)
 - [ ] PR 5: Channel pipeline, watchdog, and pipeline tests (45 min)
 - [ ] PR 6: Program wiring, console output, and graceful shutdown (30 min)
 - [ ] PR 7: README and cleanup (30 min)
@@ -154,23 +154,25 @@ Branch: `feat/device-simulator` · Estimate: 30 min
 
 Goal: simulated devices that emit readings on their own schedule and can misbehave on demand.
 
-- [ ] Define a device profile: device id, random seed, normal pressure and temperature ranges, and optional faults (pressure spike, sequence swap, silent period)
+- [x] Define a device profile: device id, random seed, normal pressure and temperature ranges, and optional faults (pressure spike, sequence swap, silent period)
   - Create: `src/PumpTelemetry/Simulation/DeviceProfile.cs`
-- [ ] Implement the simulator
+- [x] Implement the simulator
   - Create: `src/PumpTelemetry/Simulation/DeviceSimulator.cs`
-  - [ ] `NextReading()` builds the next reading with no waiting and no I/O, and applies the configured faults
-  - [ ] `NextDelay()` returns the wait before the next reading: 100 to 500 ms, or the silent period when that fault is due
-  - [ ] Uses its own seeded `Random` instance
-  - [ ] Increments the sequence number per reading
-  - [ ] `RunAsync` is a thin loop: write `NextReading()` to the `ChannelWriter<TelemetryMessage>`, then `Task.Delay(NextDelay(), timeProvider, token)`
-  - [ ] Exits quietly when the cancellation token fires
-- [ ] Unit tests on `NextReading()` and `NextDelay()` only (no loop, no clock)
+  - [x] `NextReading()` builds the next reading with no waiting and no I/O, and applies the configured faults
+  - [x] `NextDelay()` returns the wait before the next reading: 100 to 500 ms, or the silent period when that fault is due
+  - [x] Uses its own seeded `Random` instance
+  - [x] Increments the sequence number per reading
+  - [x] `RunAsync` is a thin loop: write `NextReading()` to the `ChannelWriter<TelemetryMessage>`, then `Task.Delay(NextDelay(), timeProvider, token)`
+  - [x] Exits quietly when the cancellation token fires
+- [x] Unit tests on `NextReading()` and `NextDelay()`, plus one loop test for cancellation
   - Create: `tests/PumpTelemetry.Tests/DeviceSimulatorTests.cs`
-  - [ ] Sequence numbers increase by one with no faults configured
-  - [ ] A sequence swap fault produces exactly one out-of-order pair
-  - [ ] A pressure spike fault produces a reading above the threshold at the configured point
-  - [ ] Delays stay within 100 to 500 ms, except the configured silent period
-  - [ ] The same seed produces the same readings
+  - [x] Sequence numbers increase by one with no faults configured
+  - [x] A sequence swap fault produces exactly one out-of-order pair
+  - [x] A pressure spike fault produces a reading above the threshold at the configured point
+  - [x] Delays stay within 100 to 500 ms, except the configured silent period
+  - [x] The same seed produces the same readings
+  - [x] The swap fault raises exactly one OutOfOrder alert in the detector
+  - [x] `RunAsync` writes readings and stops without throwing when cancelled (waits on the first reading, not on a delay)
 
 Done when: simulator tests pass and a simulator can be cancelled without throwing.
 
