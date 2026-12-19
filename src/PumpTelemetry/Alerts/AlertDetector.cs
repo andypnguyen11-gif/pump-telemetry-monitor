@@ -6,9 +6,9 @@ namespace PumpTelemetry.Alerts;
 /// Turns readings into alerts. Plain synchronous code with no locks: the pipeline's single consumer
 /// is the only caller, so the per-device state below is never touched by two threads.
 /// </summary>
-public sealed class AlertDetector(AlertOptions options)
+public sealed class AlertDetector(AlertOptions options, TimeProvider timeProvider)
 {
-    private readonly Dictionary<string, long> _highestSequenceByDevice = [];
+    private readonly Dictionary<string, DeviceState> _devices = [];
 
     public IReadOnlyList<Alert> Process(TelemetryReading reading)
     {
@@ -23,22 +23,67 @@ public sealed class AlertDetector(AlertOptions options)
                 $"pressure {reading.Pressure:F1} psi is above {options.PressureThreshold:F1}"));
         }
 
-        // Compare against the highest sequence number seen, not the most recent one. A late reading
-        // must not lower the mark, or the readings after it would slip through without an alert.
-        if (_highestSequenceByDevice.TryGetValue(reading.DeviceId, out var highest)
-            && reading.SequenceNumber <= highest)
+        if (!_devices.TryGetValue(reading.DeviceId, out var device))
         {
+            device = new DeviceState { HighestSequence = reading.SequenceNumber };
+            _devices[reading.DeviceId] = device;
+        }
+        else if (reading.SequenceNumber <= device.HighestSequence)
+        {
+            // Compare against the highest sequence number seen, not the most recent one. A late reading
+            // must not lower the mark, or the readings after it would slip through without an alert.
             alerts.Add(new Alert(
                 AlertType.OutOfOrder,
                 reading.DeviceId,
                 reading.Timestamp,
-                $"sequence {reading.SequenceNumber} arrived after {highest}"));
+                $"sequence {reading.SequenceNumber} arrived after {device.HighestSequence}"));
         }
         else
         {
-            _highestSequenceByDevice[reading.DeviceId] = reading.SequenceNumber;
+            device.HighestSequence = reading.SequenceNumber;
+        }
+
+        // Silence is measured from when this app received the reading, not from the device's own clock.
+        device.LastSeen = timeProvider.GetUtcNow();
+        device.SilenceAlerted = false;
+
+        return alerts;
+    }
+
+    /// <summary>
+    /// Called on every tick. Raises one alert per outage: the flag stops repeats until the device sends again.
+    /// A device that has never sent a reading has no state here, so it is not tracked.
+    /// </summary>
+    public IReadOnlyList<Alert> CheckSilence()
+    {
+        var alerts = new List<Alert>();
+        var now = timeProvider.GetUtcNow();
+
+        foreach (var (deviceId, device) in _devices)
+        {
+            var quietFor = now - device.LastSeen;
+            if (device.SilenceAlerted || quietFor <= options.SilenceTimeout)
+            {
+                continue;
+            }
+
+            device.SilenceAlerted = true;
+            alerts.Add(new Alert(
+                AlertType.DeviceSilent,
+                deviceId,
+                now,
+                $"no reading for {quietFor.TotalSeconds:F1} s"));
         }
 
         return alerts;
+    }
+
+    private sealed class DeviceState
+    {
+        public long HighestSequence { get; set; }
+
+        public DateTimeOffset LastSeen { get; set; }
+
+        public bool SilenceAlerted { get; set; }
     }
 }

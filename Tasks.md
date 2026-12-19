@@ -51,7 +51,7 @@ pump-telemetry-monitor/
 
 - [x] PR 1: Project scaffold (10 min)
 - [x] PR 2: Models and reading-based alerts (45 min)
-- [ ] PR 3: Silence detection with an injectable clock (30 min)
+- [x] PR 3: Silence detection with an injectable clock (30 min)
 - [ ] PR 4: Device simulator with fault injection (30 min)
 - [ ] PR 5: Channel pipeline, watchdog, and pipeline tests (45 min)
 - [ ] PR 6: Program wiring, console output, and graceful shutdown (30 min)
@@ -125,23 +125,26 @@ Branch: `feat/silence-detection` · Estimate: 30 min
 
 Goal: detect a device that has stopped sending, tested with a fake clock so no test waits in real time.
 
-- [ ] Add the fake clock test package (`Microsoft.Extensions.TimeProvider.Testing`)
+- [x] Add the fake clock test package (`Microsoft.Extensions.TimeProvider.Testing`)
   - Edit: `tests/PumpTelemetry.Tests/PumpTelemetry.Tests.csproj`
-- [ ] Inject `TimeProvider` into the detector and record last seen time per device on each reading
+- [x] Inject `TimeProvider` into the detector and record last seen time per device on each reading
   - Edit: `src/PumpTelemetry/Alerts/AlertDetector.cs`
-- [ ] Implement `AlertDetector.CheckSilence()` returning DeviceSilent alerts
+- [x] Implement `AlertDetector.CheckSilence()` returning DeviceSilent alerts
   - Edit: `src/PumpTelemetry/Alerts/AlertDetector.cs`
-  - [ ] Alert when a device has been quiet for more than the timeout
-  - [ ] Alert once per silent episode, not on every check
-  - [ ] Reset when the device sends again
-  - [ ] A device that has never sent a reading is not tracked (known limitation, noted in the README)
-- [ ] Unit tests using `FakeTimeProvider`
+  - [x] Alert when a device has been quiet for more than the timeout
+  - [x] Alert once per silent episode, not on every check
+  - [x] Reset when the device sends again
+  - [x] A device that has never sent a reading is not tracked (known limitation, noted in the README)
+- [x] Unit tests using `FakeTimeProvider`
   - Edit: `tests/PumpTelemetry.Tests/AlertDetectorTests.cs`
-  - [ ] No alert at exactly 5 seconds
-  - [ ] One alert after 5.1 seconds
-  - [ ] No second alert on the next check
-  - [ ] Alerts again after the device recovers and goes quiet a second time
-  - [ ] Only the silent device alerts when others are still sending
+  - [x] No alert at exactly 5 seconds
+  - [x] One alert after 5.1 seconds
+  - [x] No second alert on the next check
+  - [x] Alerts again after the device recovers and goes quiet a second time
+  - [x] Only the silent device alerts when others are still sending
+  - [x] A reading before the timeout restarts the silence clock
+  - [x] Silence uses receive time, not the device timestamp
+  - [x] A device that has never sent a reading is not tracked
 
 Done when: silence tests pass with zero real delays.
 
