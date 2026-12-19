@@ -23,7 +23,7 @@ flowchart TB
             watchdog["SilenceWatchdog<br/>PeriodicTimer, 1 s tick"]
             channel[["Channel of TelemetryMessage<br/>bounded (default 1,000), DropOldest, single reader"]]
             consumer["TelemetryPipeline<br/>single consumer loop"]
-            stats["PipelineStats<br/>readings processed, alerts raised,<br/>readings dropped (Interlocked)"]
+            stats["PipelineStats<br/>readings processed, alerts raised, messages failed,<br/>readings dropped (Interlocked)"]
         end
 
         subgraph alerts["Alerts/"]

@@ -53,7 +53,7 @@ pump-telemetry-monitor/
 - [x] PR 2: Models and reading-based alerts (45 min)
 - [x] PR 3: Silence detection with an injectable clock (30 min)
 - [x] PR 4: Device simulator with fault injection (30 min)
-- [ ] PR 5: Channel pipeline, watchdog, and pipeline tests (45 min)
+- [x] PR 5: Channel pipeline, watchdog, and pipeline tests (45 min)
 - [ ] PR 6: Program wiring, console output, and graceful shutdown (30 min)
 - [ ] PR 7: README and cleanup (30 min)
 
@@ -182,31 +182,33 @@ Branch: `feat/pipeline` · Estimate: 45 min
 
 Goal: connect producers to the detector through one channel and one consumer, and prove it under parallel load.
 
-- [ ] Define the alert output contract
+- [x] Define the alert output contract
   - Create: `src/PumpTelemetry/Alerts/IAlertSink.cs`
-- [ ] Define counters for readings processed, alerts raised, and readings dropped
+- [x] Define counters for readings processed, alerts raised, readings dropped, and messages that failed
   - Create: `src/PumpTelemetry/Pipeline/PipelineStats.cs`
-  - [ ] The dropped counter uses `Interlocked`, because the drop callback runs on producer threads
-- [ ] Implement the pipeline
+  - [x] The dropped counter uses `Interlocked`, because the drop callback runs on producer threads
+- [x] Implement the pipeline
   - Create: `src/PumpTelemetry/Pipeline/TelemetryPipeline.cs`
-  - [ ] Bounded channel, single reader, DropOldest, capacity as a constructor parameter (default 1,000)
-  - [ ] Drop callback counts dropped readings only, not dropped ticks
-  - [ ] Consumer loop reads until the channel completes, with no cancellation token on the read
-  - [ ] Readings go to `Process`, ticks go to `CheckSilence`
-  - [ ] Each alert goes to the sink
-  - [ ] Per-message try/catch so one bad message cannot end the loop
-- [ ] Implement the watchdog that writes a tick every second
+  - [x] Bounded channel, single reader, DropOldest, capacity as a constructor parameter (default 1,000)
+  - [x] Drop callback counts dropped readings only, not dropped ticks
+  - [x] Consumer loop reads until the channel completes, with no cancellation token on the read
+  - [x] Readings go to `Process`, ticks go to `CheckSilence`
+  - [x] Each alert goes to the sink
+  - [x] Per-message try/catch so one bad message cannot end the loop; failures are counted and written to stderr
+- [x] Implement the watchdog that writes a tick at a fixed interval (1 second in the app, passed in so a test can use a short one)
   - Create: `src/PumpTelemetry/Pipeline/SilenceWatchdog.cs`
-- [ ] Add a sink for tests that stores alerts in a list
+- [x] Add a sink for tests that stores alerts in a list
   - Create: `tests/PumpTelemetry.Tests/CollectingAlertSink.cs`
-- [ ] Pipeline tests
+- [x] Pipeline tests
   - Create: `tests/PumpTelemetry.Tests/TelemetryPipelineTests.cs`
-  - [ ] Ordering under load: capacity 5,000; 5 producers each write 1,000 in-order readings in parallel; exactly 5,000 are processed with zero OutOfOrder alerts and zero drops
-  - [ ] Drop accounting: capacity 10; write 25 readings before the consumer starts; exactly 15 are counted as dropped and the newest 10 are processed
-  - [ ] Dropped ticks are not counted as dropped readings
-  - [ ] Drain: complete the writer with readings still buffered; every buffered reading is processed before the consumer ends
-  - [ ] A tick after a quiet period produces a DeviceSilent alert through the sink
-  - [ ] Tests wait on the consumer task with a timeout, never on a fixed delay
+  - [x] Ordering under load: capacity 5,000; 5 producers each write 1,000 in-order readings in parallel; exactly 5,000 are processed with zero OutOfOrder alerts and zero drops
+  - [x] Drop accounting: capacity 10; write 25 readings before the consumer starts; exactly 15 are counted as dropped and the newest 10 are processed
+  - [x] Dropped ticks are not counted as dropped readings
+  - [x] Drain: complete the writer with readings still buffered; every buffered reading is processed before the consumer ends
+  - [x] A tick after a quiet period produces a DeviceSilent alert through the sink
+  - [x] A message that fails is counted and does not stop the consumer
+  - [x] The watchdog writes ticks and stops without throwing when cancelled
+  - [x] Tests wait on the consumer task with a timeout, never on a fixed delay
 
 Done when: pipeline tests pass 20 runs in a row.
 
