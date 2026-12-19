@@ -44,8 +44,9 @@ public sealed class AlertDetector(AlertOptions options, TimeProvider timeProvide
         }
 
         // Silence is measured from when this app handled the reading, not from the device's own clock.
-        // That is the receive time unless the channel is backed up.
-        device.LastSeen = timeProvider.GetUtcNow();
+        // That is the receive time unless the channel is backed up. It is a monotonic timestamp and not
+        // a time of day, so a correction to the system clock cannot fake a silence or hide a real one.
+        device.LastSeenTimestamp = timeProvider.GetTimestamp();
         device.SilenceAlerted = false;
 
         return alerts;
@@ -58,11 +59,12 @@ public sealed class AlertDetector(AlertOptions options, TimeProvider timeProvide
     public IReadOnlyList<Alert> CheckSilence()
     {
         var alerts = new List<Alert>();
+        // The time of day is only the label on the alert. The elapsed time below decides whether to raise it.
         var now = timeProvider.GetUtcNow();
 
         foreach (var (deviceId, device) in _devices)
         {
-            var quietFor = now - device.LastSeen;
+            var quietFor = timeProvider.GetElapsedTime(device.LastSeenTimestamp);
             if (device.SilenceAlerted || quietFor <= options.SilenceTimeout)
             {
                 continue;
@@ -83,7 +85,7 @@ public sealed class AlertDetector(AlertOptions options, TimeProvider timeProvide
     {
         public long HighestSequence { get; set; }
 
-        public DateTimeOffset LastSeen { get; set; }
+        public long LastSeenTimestamp { get; set; }
 
         public bool SilenceAlerted { get; set; }
     }
