@@ -58,8 +58,9 @@ pump-telemetry-monitor/
 - [x] PR 5: Channel pipeline, watchdog, and pipeline tests (45 min)
 - [x] PR 6: Program wiring, console output, and graceful shutdown (30 min)
 - [x] PR 7: README and cleanup (30 min)
+- [x] PR 8: Review fixes (30 min)
 
-Estimated total: 3 hours 40 minutes.
+Estimated total: 4 hours 10 minutes.
 
 ## PR 1: Project scaffold
 
@@ -266,3 +267,25 @@ Goal: a repository that a new reader can understand and run in a few minutes.
 - [x] Fresh clone check: clone to a new folder, then `dotnet run --project src/PumpTelemetry` and `dotnet test`
 
 Done when: the fresh clone check passes and every box above is ticked.
+
+## PR 8: Review fixes
+
+Branch: `fix/alert-delivery-and-silence-clock` · Estimate: 30 min
+
+Goal: fix two weaknesses found by a review of the finished code, each starting with a failing test.
+
+- [x] One alert that cannot be written no longer loses the other alerts from the same message
+  - Edit: `src/PumpTelemetry/Pipeline/TelemetryPipeline.cs`
+  - Edit: `tests/PumpTelemetry.Tests/TelemetryPipelineTests.cs`
+  - [x] Each alert is written on its own, and the message is counted as failed once
+- [x] Silence is measured as elapsed time, not as a difference between two times of day
+  - Edit: `src/PumpTelemetry/Alerts/AlertDetector.cs`
+  - Edit: `tests/PumpTelemetry.Tests/AlertDetectorTests.cs`
+  - [x] The system clock jumping forward does not make a sending device look silent
+  - [x] The system clock jumping back does not hide a silent device
+- [x] Bring the README, the architecture notes, and the AI context file in line
+  - Edit: `README.md`
+  - Edit: `Architecture.md`
+  - Edit: `CLAUDE.md`
+
+Done when: the three new tests pass and every earlier test still passes unchanged.

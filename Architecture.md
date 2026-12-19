@@ -22,7 +22,7 @@ flowchart TB
         subgraph pipeline["Pipeline/"]
             watchdog["SilenceWatchdog<br/>PeriodicTimer, 1 s tick"]
             channel[["Channel of TelemetryMessage<br/>bounded (default 1,000), DropOldest, single reader"]]
-            consumer["TelemetryPipeline<br/>single consumer loop,<br/>a failing message is counted, not fatal"]
+            consumer["TelemetryPipeline<br/>single consumer loop,<br/>a failing message is counted, not fatal,<br/>each alert is written on its own"]
             stats["PipelineStats<br/>readings processed, alerts raised, messages failed,<br/>readings dropped (Interlocked)"]
         end
 
@@ -157,6 +157,7 @@ sequenceDiagram
 - **One consumer.** All alert state lives on one logical thread, so the detector needs no locks and each device's readings are handled in arrival order.
 - **Bounded channel with DropOldest.** Producers never wait on a slow consumer and memory is capped. The cost is that readings can be dropped under sustained overload, so drops are counted and printed at shutdown.
 - **Ticks through the channel.** Silence checks run on the consumer like every other message, so no timer thread touches detector state.
+- **Elapsed time for silence.** The quiet time comes from a monotonic timestamp, not from two times of day, so a correction to the system clock cannot fake a silence or hide a real one.
 - **One shared counter.** The drop callback runs on producer threads, so the dropped readings counter is the only state updated with `Interlocked`.
 - **Plain `Main`.** The shutdown order is visible in one file: cancel, await producers and the watchdog, complete the writer, await the consumer.
 - **Scaling path.** To go beyond one consumer, partition by DeviceId into one channel and one detector per partition. Per-device order is preserved and the detector stays lock free.

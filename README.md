@@ -57,7 +57,7 @@ SilenceWatchdog ─────┘    bounded, DropOldest           single consu
   3. Only then is the channel writer completed. Completing it earlier would make a late write throw.
   4. The consumer reads whatever is still buffered and ends on its own. It takes no cancellation token on the read, because cancelling it would throw away buffered readings.
   5. A summary line prints the totals.
-- **A failing message cannot end the loop.** An exception while handling one message is counted and written to stderr, and the consumer carries on.
+- **A failing message cannot end the loop.** An exception while handling one message is counted and written to stderr, and the consumer carries on. Each alert is written on its own, so one that cannot be written does not take the other alerts from the same message with it.
 - **A failing producer stops the app.** A producer task only ends when it is cancelled or when it fails, so the first one to end triggers the same orderly shutdown, and the failure is then reported.
 
 ## Behavior decisions
@@ -65,7 +65,7 @@ SilenceWatchdog ─────┘    bounded, DropOldest           single consu
 - **Pressure:** every reading strictly above the threshold (100 psi) alerts. There is no cooldown.
 - **Out of order:** a reading alerts when its sequence number is at or below the highest one seen for that device, so a duplicate also alerts. The mark never moves backwards: after 2, 10, 3, a reading numbered 4 still alerts.
 - **Gaps:** a jump forward (5, then 8) does not alert. A dropped reading looks like a gap, so alerting on gaps would create noise during overload.
-- **Silence:** measured from when the app received the last reading, not from the device's own clock. A device alerts once per outage and the alert resets when it sends again.
+- **Silence:** measured from when the app received the last reading, not from the device's own clock. The quiet time is elapsed time from a monotonic timestamp, so a correction to the system clock cannot fake a silence or hide a real one. A device alerts once per outage and the alert resets when it sends again.
 
 ## Known limitations
 
@@ -78,13 +78,14 @@ SilenceWatchdog ─────┘    bounded, DropOldest           single consu
 
 40 tests run in well under a second, and none of them sleeps to wait for a result.
 
-- **Detector:** pressure boundaries, ordering, duplicates, gaps, independent devices, and silence. Silence tests use `FakeTimeProvider` to move the clock.
+- **Detector:** pressure boundaries, ordering, duplicates, gaps, independent devices, and silence. Silence tests use `FakeTimeProvider` to move the clock, and a small test clock to step the time of day on its own.
 - **Simulator:** the logic lives in `NextReading()` and `NextDelay()`, which never wait, so tests call them directly: sequence numbers, each fault, delay ranges, and repeatability from a seed.
 - **Pipeline:**
   - Ordering under load: 5 producers write 1,000 readings each in parallel; exactly 5,000 are processed with no out-of-order alerts.
   - Drop accounting: 25 readings into a channel of 10 before the consumer starts; exactly 15 are dropped and the newest 10 are processed.
   - Drain: readings still buffered when the writer completes are all processed.
   - A failing message is counted and the loop continues.
+  - An alert that cannot be written does not lose the other alerts from the same message.
 - **Whole app:** cancelling shuts everything down cleanly and returns the totals, and a producer that fails stops the app and surfaces the error.
 
 ## Scaling
@@ -97,7 +98,7 @@ This project was built with Claude Code, guided by the rules in `CLAUDE.md`.
 
 - **Planning.** The requirements, architecture, and task list were drafted with the assistant before any code was written. A second assistant session reviewed that plan independently, and the two reviews were compared before decisions were made.
 - **Building.** Each task group in `Tasks.md` was built on its own branch and merged through a pull request. Tests were written first and watched failing before the code that makes them pass.
-- **Reviewing.** A separate assistant session with no knowledge of how the code was written reviewed the finished code. It confirmed the shutdown path and found one real weakness: a device task that failed would go unnoticed until Ctrl+C. That was fixed with a failing test first.
+- **Reviewing.** A separate assistant session with no knowledge of how the code was written reviewed the finished code. It confirmed the shutdown path and found one real weakness: a device task that failed would go unnoticed until Ctrl+C. That was fixed with a failing test first. A later review pass found two more: one alert that could not be written lost the other alerts from the same message, and silence was measured with the time of day, which can jump. Both were fixed the same way.
 - **What was rejected or changed along the way:**
   - A first draft of the context file assumed a production system with a database, a message broker, authentication, and layered services. It was thrown away and rewritten for a single-process app.
   - A suggestion to make producers wait when the channel is full (`Wait` mode) was rejected, because the goal is that a slow consumer never stalls a device.
