@@ -44,8 +44,8 @@ public sealed class TelemetryPipeline
     {
         await foreach (var message in _channel.Reader.ReadAllAsync())
         {
-            // An exception that escaped this loop would end it without a word, and every later
-            // reading would pile up unread. One bad message is counted and reported instead.
+            // An exception that escaped this loop would end it, and nobody would find out until shutdown
+            // while every later reading piled up unread. One bad message is counted and reported instead.
             try
             {
                 Handle(message);
@@ -65,6 +65,8 @@ public sealed class TelemetryPipeline
         {
             case TelemetryMessage.Reading reading:
                 alerts = _detector.Process(reading.Value);
+
+                // "Processed" means the detector has seen it, even if writing one of its alerts fails below.
                 Stats.RecordReadingProcessed();
                 break;
             case TelemetryMessage.Tick:

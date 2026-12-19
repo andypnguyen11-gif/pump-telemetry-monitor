@@ -44,6 +44,7 @@ pump-telemetry-monitor/
         ├── AlertDetectorTests.cs
         ├── ConsoleAlertSinkTests.cs
         ├── DeviceSimulatorTests.cs
+        ├── ProgramTests.cs
         ├── TelemetryPipelineTests.cs
         └── CollectingAlertSink.cs
 ```
@@ -56,7 +57,7 @@ pump-telemetry-monitor/
 - [x] PR 4: Device simulator with fault injection (30 min)
 - [x] PR 5: Channel pipeline, watchdog, and pipeline tests (45 min)
 - [x] PR 6: Program wiring, console output, and graceful shutdown (30 min)
-- [ ] PR 7: README and cleanup (30 min)
+- [x] PR 7: README and cleanup (30 min)
 
 Estimated total: 3 hours 40 minutes.
 
@@ -228,6 +229,7 @@ Goal: a runnable demo that shows all three alerts within about 30 seconds and ex
   - [x] Start the pipeline consumer, the watchdog, and one task per device
   - [x] Handle `Console.CancelKeyPress` with `e.Cancel = true` and cancel the shared token
   - [x] Shutdown order: await producers and watchdog, complete the writer, await the consumer
+  - [x] A producer that fails triggers the same shutdown and its error is surfaced (`tests/PumpTelemetry.Tests/ProgramTests.cs`)
   - [x] Print a summary line with readings processed, alerts raised, readings dropped, and messages failed
 - [x] Manual check
   - [x] All three alert types appear within 30 seconds
@@ -242,25 +244,25 @@ Branch: `docs/readme` · Estimate: 30 min
 
 Goal: a repository that a new reader can understand and run in a few minutes.
 
-- [ ] Write the README (one page)
+- [x] Write the README (one page)
   - Edit: `README.md`
-  - [ ] What it does and how to run and test it
-  - [ ] Architecture: producers, channel, single consumer, detector, sink
-  - [ ] Concurrency approach: why one consumer, why a bounded channel with DropOldest, why ticks go through the channel, shutdown order
-  - [ ] Behavior decisions: highest sequence seen, duplicates, gaps, one silence alert per episode
-  - [ ] Known limitations: a device that never sends is not tracked; readings can be dropped under sustained overload and are counted
-  - [ ] How AI tools were used: what was generated, what was rejected or rewritten and why
-  - [ ] How it would scale: partition by DeviceId
-- [ ] Bring the AI context file and architecture notes in line with the final code
+  - [x] What it does and how to run and test it
+  - [x] Architecture: producers, channel, single consumer, detector, sink
+  - [x] Concurrency approach: why one consumer, why a bounded channel with DropOldest, why ticks go through the channel, shutdown order
+  - [x] Behavior decisions: highest sequence seen, duplicates, gaps, one silence alert per episode
+  - [x] Known limitations: a device that never sends is not tracked; readings can be dropped under sustained overload and are counted
+  - [x] How AI tools were used: what was generated, what was rejected or rewritten and why
+  - [x] How it would scale: partition by DeviceId
+- [x] Bring the AI context file and architecture notes in line with the final code
   - Edit: `CLAUDE.md`
   - Edit: `Architecture.md`
-- [ ] Final cleanup pass
+- [x] Final cleanup pass
   - Edit: any file under `src/` and `tests/` as needed
-  - [ ] Remove unused usings, dead code, and leftover comments
-  - [ ] Confirm naming is consistent across files
-  - [ ] Confirm the build has zero warnings
-- [ ] Tick completed items in this file
+  - [x] Remove unused usings, dead code, and leftover comments
+  - [x] Confirm naming is consistent across files
+  - [x] Confirm the build has zero warnings
+- [x] Tick completed items in this file
   - Edit: `Tasks.md`
-- [ ] Fresh clone check: clone to a new folder, then `dotnet run --project src/PumpTelemetry` and `dotnet test`
+- [x] Fresh clone check: clone to a new folder, then `dotnet run --project src/PumpTelemetry` and `dotnet test`
 
 Done when: the fresh clone check passes and every box above is ticked.

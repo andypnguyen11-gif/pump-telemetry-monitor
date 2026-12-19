@@ -43,7 +43,8 @@ public sealed class AlertDetector(AlertOptions options, TimeProvider timeProvide
             device.HighestSequence = reading.SequenceNumber;
         }
 
-        // Silence is measured from when this app received the reading, not from the device's own clock.
+        // Silence is measured from when this app handled the reading, not from the device's own clock.
+        // That is the receive time unless the channel is backed up.
         device.LastSeen = timeProvider.GetUtcNow();
         device.SilenceAlerted = false;
 

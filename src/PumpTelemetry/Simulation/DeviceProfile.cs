@@ -1,7 +1,7 @@
 namespace PumpTelemetry.Simulation;
 
 /// <summary>
-/// How one simulated device behaves. The three fault settings are off when null.
+/// How one simulated device behaves. The three fault settings are off when null or zero.
 /// Each counts readings from 1, so "every 5" means readings 5, 10, 15 and so on.
 /// </summary>
 public sealed record DeviceProfile
@@ -24,7 +24,7 @@ public sealed record DeviceProfile
 
     public double PressureSpikeValue { get; init; } = 130.0;
 
-    /// <summary>Every Nth reading swaps sequence numbers with the reading after it.</summary>
+    /// <summary>Every Nth reading swaps sequence numbers with the reading after it. Needs 2 or more to have an effect.</summary>
     public int? SequenceSwapEvery { get; init; }
 
     /// <summary>After every Nth reading the device stays quiet for <see cref="SilenceDuration"/>.</summary>

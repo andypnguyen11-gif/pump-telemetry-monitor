@@ -4,12 +4,10 @@ using PumpTelemetry.Simulation;
 
 namespace PumpTelemetry;
 
-internal static class Program
+public static class Program
 {
     private static async Task Main()
     {
-        var timeProvider = TimeProvider.System;
-
         // One healthy device and one for each kind of fault, so every alert type shows up within about 30 seconds.
         DeviceProfile[] devices =
         [
@@ -19,19 +17,34 @@ internal static class Program
             new() { DeviceId = "pump-4", Seed = 4, SilenceEvery = 25, SilenceDuration = TimeSpan.FromSeconds(7) },
         ];
 
-        var detector = new AlertDetector(new AlertOptions(), timeProvider);
-        var pipeline = new TelemetryPipeline(detector, new ConsoleAlertSink());
-        var watchdog = new SilenceWatchdog(TimeSpan.FromSeconds(1), timeProvider);
-
-        using var shutdown = new CancellationTokenSource();
+        // Not disposed on purpose: the Ctrl+C handler below can still fire while the process is exiting.
+        var shutdown = new CancellationTokenSource();
         Console.CancelKeyPress += (_, e) =>
         {
-            // Without this the runtime ends the process straight away and the drain below never runs.
+            // Without this the runtime ends the process straight away and the drain never runs.
             e.Cancel = true;
             shutdown.Cancel();
         };
 
         Console.WriteLine($"Pump Telemetry Monitor: {devices.Length} devices running. Press Ctrl+C to stop.");
+
+        var stats = await RunAsync(devices, new ConsoleAlertSink(), TimeProvider.System, shutdown);
+
+        Console.WriteLine(
+            $"Stopped. Readings processed: {stats.ReadingsProcessed}, alerts raised: {stats.AlertsRaised}, " +
+            $"readings dropped: {stats.ReadingsDropped}, messages failed: {stats.MessagesFailed}.");
+    }
+
+    /// <summary>Runs the whole pipeline until <paramref name="shutdown"/> is cancelled, then drains it and returns the totals.</summary>
+    public static async Task<PipelineStats> RunAsync(
+        IReadOnlyList<DeviceProfile> devices,
+        IAlertSink sink,
+        TimeProvider timeProvider,
+        CancellationTokenSource shutdown)
+    {
+        var detector = new AlertDetector(new AlertOptions(), timeProvider);
+        var pipeline = new TelemetryPipeline(detector, sink);
+        var watchdog = new SilenceWatchdog(TimeSpan.FromSeconds(1), timeProvider);
 
         // Start the consumer first so nothing waits in the channel longer than it has to.
         var consumer = pipeline.RunAsync();
@@ -42,23 +55,25 @@ internal static class Program
             .ToList();
 
         // Shutdown order matters:
-        // 1. Ctrl+C cancels the token, and every producer and the watchdog stop.
+        // 1. The token is cancelled (Ctrl+C, or a producer failing) and every producer and the watchdog stop.
         // 2. Only then is the writer completed. Completing it earlier would make a late write throw.
         // 3. The consumer reads whatever is still buffered and then ends on its own.
         try
         {
+            // A producer only ends when it is cancelled or when it fails. Without this, a failed producer
+            // would go unnoticed until Ctrl+C, so treat the first one to end as a signal to stop them all.
+            await Task.WhenAny(producers);
+            shutdown.Cancel();
+
+            // Rethrows a producer's failure, but only after every producer has stopped.
             await Task.WhenAll(producers);
         }
         finally
         {
             pipeline.Writer.Complete();
+            await consumer;
         }
 
-        await consumer;
-
-        var stats = pipeline.Stats;
-        Console.WriteLine(
-            $"Stopped. Readings processed: {stats.ReadingsProcessed}, alerts raised: {stats.AlertsRaised}, " +
-            $"readings dropped: {stats.ReadingsDropped}, messages failed: {stats.MessagesFailed}.");
+        return pipeline.Stats;
     }
 }

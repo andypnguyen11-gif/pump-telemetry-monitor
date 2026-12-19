@@ -1,3 +1,108 @@
 # Pump Telemetry Monitor
 
-A small C# console app that simulates pump telemetry and prints alerts for abnormal readings. Work in progress: see `Tasks.md`.
+A small C# console app that simulates telemetry from four pumps and prints an alert when a reading looks abnormal:
+
+- pressure above a threshold
+- a sequence number that arrives out of order
+- a device that has been silent for more than 5 seconds
+
+It is one process with no UI, database, or network. The interesting part is the concurrency: several producers, one channel, one consumer, and a clean shutdown.
+
+## Run it
+
+Requires the .NET 10 SDK.
+
+```bash
+dotnet run --project src/PumpTelemetry
+dotnet test
+```
+
+All three alert types appear within about 30 seconds. Press Ctrl+C to stop.
+
+```text
+Pump Telemetry Monitor: 4 devices running. Press Ctrl+C to stop.
+23:10:54.651  PressureHigh  pump-2  pressure 130.0 psi is above 100.0
+23:10:56.857  OutOfOrder    pump-3  sequence 20 arrived after 21
+23:11:04.076  DeviceSilent  pump-4  no reading for 5.6 s
+Stopped. Readings processed: 352, alerts raised: 12, readings dropped: 0, messages failed: 0.
+```
+
+Times are UTC. `pump-1` is healthy; the other three each have one fault switched on in `Program.cs`.
+
+## Architecture
+
+```text
+DeviceSimulator x4 ──┐
+                     ├──> Channel<TelemetryMessage> ──> TelemetryPipeline ──> AlertDetector ──> IAlertSink
+SilenceWatchdog ─────┘    bounded, DropOldest           single consumer       plain class       console
+```
+
+- **`DeviceSimulator`**: one task per device. It builds a reading, writes it to the channel, and waits 100 to 500 ms.
+- **`SilenceWatchdog`**: writes a tick message to the same channel once per second.
+- **`TelemetryPipeline`**: owns the channel and the single loop that reads it.
+- **`AlertDetector`**: a synchronous class with per-device state in a dictionary. It knows nothing about tasks, channels, or the console.
+- **`IAlertSink`**: where alerts go. The app prints them; tests collect them in a list.
+
+`Architecture.md` has the full component and shutdown diagrams.
+
+## Concurrency approach
+
+- **One consumer owns all alert state.** Every message is handled on one logical thread, so the detector needs no locks and each device's readings are handled in the order they arrived.
+- **Producers never wait.** The channel is bounded (1,000) with `DropOldest`. If the consumer falls behind, the oldest message is discarded, memory stays capped, and no device stalls. For telemetry the newest reading is the most useful one. The cost is possible data loss under sustained overload, so dropped readings are counted and printed at shutdown. At about 15 messages per second, it would take over a minute of consumer stall to fill the channel.
+- **Silence checks travel through the channel.** A separate timer reading the detector's state would need a lock. A tick message runs the check on the consumer like everything else.
+- **One piece of shared state.** The channel's drop callback runs on producer threads, so the dropped readings counter uses `Interlocked`. Nothing else is shared.
+- **Shutdown has a fixed order.**
+  1. Ctrl+C cancels a token. The handler sets `e.Cancel = true` so the runtime does not end the process straight away.
+  2. Every producer and the watchdog stop.
+  3. Only then is the channel writer completed. Completing it earlier would make a late write throw.
+  4. The consumer reads whatever is still buffered and ends on its own. It takes no cancellation token on the read, because cancelling it would throw away buffered readings.
+  5. A summary line prints the totals.
+- **A failing message cannot end the loop.** An exception while handling one message is counted and written to stderr, and the consumer carries on.
+- **A failing producer stops the app.** A producer task only ends when it is cancelled or when it fails, so the first one to end triggers the same orderly shutdown, and the failure is then reported.
+
+## Behavior decisions
+
+- **Pressure:** every reading strictly above the threshold (100 psi) alerts. There is no cooldown.
+- **Out of order:** a reading alerts when its sequence number is at or below the highest one seen for that device, so a duplicate also alerts. The mark never moves backwards: after 2, 10, 3, a reading numbered 4 still alerts.
+- **Gaps:** a jump forward (5, then 8) does not alert. A dropped reading looks like a gap, so alerting on gaps would create noise during overload.
+- **Silence:** measured from when the app received the last reading, not from the device's own clock. A device alerts once per outage and the alert resets when it sends again.
+
+## Known limitations
+
+- A device that never sends a first reading is not tracked, so it never raises a silence alert. Registering the expected device ids at startup would fix this.
+- Silence is checked once per second, so an alert can arrive up to a second after the 5 second mark.
+- Readings can be dropped under sustained overload. They are counted, not recovered.
+- Thresholds and device profiles are set in code.
+
+## Tests
+
+40 tests run in well under a second, and none of them sleeps to wait for a result.
+
+- **Detector:** pressure boundaries, ordering, duplicates, gaps, independent devices, and silence. Silence tests use `FakeTimeProvider` to move the clock.
+- **Simulator:** the logic lives in `NextReading()` and `NextDelay()`, which never wait, so tests call them directly: sequence numbers, each fault, delay ranges, and repeatability from a seed.
+- **Pipeline:**
+  - Ordering under load: 5 producers write 1,000 readings each in parallel; exactly 5,000 are processed with no out-of-order alerts.
+  - Drop accounting: 25 readings into a channel of 10 before the consumer starts; exactly 15 are dropped and the newest 10 are processed.
+  - Drain: readings still buffered when the writer completes are all processed.
+  - A failing message is counted and the loop continues.
+- **Whole app:** cancelling shuts everything down cleanly and returns the totals, and a producer that fails stops the app and surfaces the error.
+
+## Scaling
+
+One consumer is plenty for this load. To go further, partition by device id: one channel and one detector per partition. Each device's order is preserved and the detector stays lock free.
+
+## How AI tools were used
+
+This project was built with Claude Code, guided by the rules in `CLAUDE.md`.
+
+- **Planning.** The requirements, architecture, and task list were drafted with the assistant before any code was written. A second assistant session reviewed that plan independently, and the two reviews were compared before decisions were made.
+- **Building.** Each task group in `Tasks.md` was built on its own branch and merged through a pull request. Tests were written first and watched failing before the code that makes them pass.
+- **Reviewing.** A separate assistant session with no knowledge of how the code was written reviewed the finished code. It confirmed the shutdown path and found one real weakness: a device task that failed would go unnoticed until Ctrl+C. That was fixed with a failing test first.
+- **What was rejected or changed along the way:**
+  - A first draft of the context file assumed a production system with a database, a message broker, authentication, and layered services. It was thrown away and rewritten for a single-process app.
+  - A suggestion to make producers wait when the channel is full (`Wait` mode) was rejected, because the goal is that a slow consumer never stalls a device.
+  - A planned test that asserted "all 5,000 readings processed" against a 1,000 slot drop-oldest channel would have failed intermittently. It was replaced by two tests with exact expected results.
+  - A counter for sequence gaps that nothing read was removed.
+  - A fake delay source for the simulator loop was replaced by pulling the logic into two methods that never wait.
+  - The test template's unused code coverage package was removed.
+- **Guardrails that mattered.** The context file tells the assistant not to add locks, `ConcurrentDictionary`, `Task.Run` wrappers, a dependency injection container, or extra interfaces, because the single-consumer design makes them unnecessary.

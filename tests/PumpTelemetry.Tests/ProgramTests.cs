@@ -1,0 +1,72 @@
+using PumpTelemetry.Alerts;
+using PumpTelemetry.Models;
+using PumpTelemetry.Simulation;
+
+namespace PumpTelemetry.Tests;
+
+public class ProgramTests
+{
+    private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(10);
+
+    [Fact]
+    public async Task Cancelling_stops_everything_cleanly_and_returns_the_totals()
+    {
+        // Every reading spikes, so each reading that is processed raises exactly one alert.
+        DeviceProfile[] devices =
+        [
+            new() { DeviceId = "pump-1", Seed = 1, PressureSpikeEvery = 1 },
+            new() { DeviceId = "pump-2", Seed = 2, PressureSpikeEvery = 1 },
+        ];
+        var sink = new SignallingSink();
+        using var shutdown = new CancellationTokenSource();
+
+        var run = Program.RunAsync(devices, sink, TimeProvider.System, shutdown);
+        await sink.FirstAlert.WaitAsync(Timeout);
+        shutdown.Cancel();
+        var stats = await run.WaitAsync(Timeout);
+
+        Assert.Equal(sink.Count, stats.AlertsRaised);
+        Assert.Equal(stats.ReadingsProcessed, stats.AlertsRaised);
+        Assert.Equal(0, stats.ReadingsDropped);
+        Assert.Equal(0, stats.MessagesFailed);
+    }
+
+    [Fact]
+    public async Task A_producer_that_fails_shuts_everything_down_and_surfaces_the_error()
+    {
+        // A negative delay makes pump-2's loop throw right after its first reading.
+        DeviceProfile[] devices =
+        [
+            new() { DeviceId = "pump-1", Seed = 1 },
+            new() { DeviceId = "pump-2", Seed = 2, SilenceEvery = 1, SilenceDuration = TimeSpan.FromSeconds(-5) },
+        ];
+        using var shutdown = new CancellationTokenSource();
+
+        try
+        {
+            var run = Program.RunAsync(devices, new SignallingSink(), TimeProvider.System, shutdown);
+
+            await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => run.WaitAsync(Timeout));
+            Assert.True(shutdown.IsCancellationRequested);
+        }
+        finally
+        {
+            shutdown.Cancel();
+        }
+    }
+
+    private sealed class SignallingSink : IAlertSink
+    {
+        private readonly TaskCompletionSource _firstAlert = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public Task FirstAlert => _firstAlert.Task;
+
+        public int Count { get; private set; }
+
+        public void Write(Alert alert)
+        {
+            Count++;
+            _firstAlert.TrySetResult();
+        }
+    }
+}

@@ -22,7 +22,7 @@ flowchart TB
         subgraph pipeline["Pipeline/"]
             watchdog["SilenceWatchdog<br/>PeriodicTimer, 1 s tick"]
             channel[["Channel of TelemetryMessage<br/>bounded (default 1,000), DropOldest, single reader"]]
-            consumer["TelemetryPipeline<br/>single consumer loop"]
+            consumer["TelemetryPipeline<br/>single consumer loop,<br/>a failing message is counted, not fatal"]
             stats["PipelineStats<br/>readings processed, alerts raised, messages failed,<br/>readings dropped (Interlocked)"]
         end
 
@@ -44,6 +44,7 @@ flowchart TB
 
     subgraph tests["tests/PumpTelemetry.Tests: xUnit"]
         detectortests["AlertDetectorTests"]
+        sinktests["ConsoleAlertSinkTests"]
         simtests["DeviceSimulatorTests"]
         pipelinetests["TelemetryPipelineTests<br/>ordering under load, drop accounting, drain"]
         collecting["CollectingAlertSink"]
@@ -85,6 +86,7 @@ flowchart TB
     detector -.->|"creates"| alert
 
     detectortests -.->|"tests"| detector
+    sinktests -.->|"tests line format of"| consolesink
     fakeclock -.->|"controls time in"| detectortests
     simtests -.->|"tests"| sim
     pipelinetests -.->|"tests"| consumer

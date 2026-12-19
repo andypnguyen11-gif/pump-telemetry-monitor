@@ -43,7 +43,7 @@ Data flows one way: device simulators and the silence watchdog write to one chan
 - **One exception: the dropped readings counter.** The channel's drop callback runs on producer threads, so that counter uses `Interlocked`. It counts dropped readings only, not dropped ticks.
 - **Producers never wait.** The channel is bounded with `DropOldest`. Capacity is a constructor parameter (default 1,000) so tests can choose it.
 - **Silence checks go through the channel.** The watchdog writes a tick message once per second. It never touches detector state directly.
-- **Shutdown order is fixed.** Cancel the token, await every producer and the watchdog, complete the writer, then await the consumer. The consumer reads until the channel completes and takes no cancellation token on the read, so buffered readings are never lost.
+- **Shutdown order is fixed.** Cancel the token, await every producer and the watchdog, complete the writer, then await the consumer. A producer that fails cancels the token too, so a failure stops the app instead of going unnoticed. The consumer reads until the channel completes and takes no cancellation token on the read, so buffered readings are never lost.
 - **Time comes from `TimeProvider`.** Use `DateTimeOffset` in UTC from `TimeProvider.GetUtcNow()`. Never use `DateTime.Now`.
 - **Randomness is per device.** Each simulator owns one seeded `Random`. `Random` is not thread safe, and seeds keep runs repeatable.
 - **Settings live in code.** Thresholds and timeouts are defaults on `AlertOptions`. Do not add config files or command line parsing.
@@ -60,11 +60,11 @@ Data flows one way: device simulators and the silence watchdog write to one chan
 
 Every change ships with tests. A change without tests is not done.
 
-- No real waiting. Never use `Task.Delay` or `Thread.Sleep` to wait for a result.
+- No real waiting. Never use `Task.Delay` or `Thread.Sleep` to wait for a result. A test that needs a running loop waits for its first message or alert, with a timeout.
 - Use `FakeTimeProvider` to drive time in detector tests only. Never use a fake clock to drive timers or delays in the real async pipeline. A pipeline test may use one purely as a source of timestamps.
-- Test the simulator's behavior through `NextReading()` and `NextDelay()`, which never wait. Its loop has one test: it stops cleanly on cancellation.
+- Test the simulator's behavior through `NextReading()` and `NextDelay()`, which never wait. Its loop has one test: it stops cleanly on cancellation. The watchdog has the same single test.
 - Pipeline tests complete the writer and await the consumer task with a timeout.
-- Each test has one exact expected result. Do not write assertions that pass for a range of outcomes.
+- Each test has one exact expected result. Range checks are only for values that are random by design, such as a simulated pressure.
 - Bug fixes start with a failing test that reproduces the bug.
 - Do not delete, skip, or weaken a test to make a change pass without explicit approval.
 - Run `dotnet build` and `dotnet test` before calling a task complete, and report the actual results.
