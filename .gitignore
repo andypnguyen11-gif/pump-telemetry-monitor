@@ -1,0 +1,35 @@
+# Local planning notes (not committed)
+DECISIONS.md
+PRD.md
+
+# Secrets and environment
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.crt
+
+# Dependencies
+node_modules/
+.venv/
+venv/
+__pycache__/
+
+# Build output
+bin/
+obj/
+dist/
+build/
+TestResults/
+coverage/
+*.log
+
+# OS / editor
+.DS_Store
+.idea/
+.vscode/
+*.swp
+
+# Claude local settings
+.claude/settings.local.json

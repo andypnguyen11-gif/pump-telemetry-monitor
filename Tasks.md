@@ -1,0 +1,253 @@
+# Tasks
+
+Checklist for building Pump Telemetry Monitor, grouped by pull request. Each PR is small, leaves `main` building and passing tests, and can be reviewed on its own. Tick the PR box in the overview when it is merged.
+
+Conventions used below:
+
+- **Create** means a new file added in that PR.
+- **Edit** means a file that already exists.
+- Every PR ends with the same check: `dotnet build` has no warnings and `dotnet test` passes.
+
+## File structure
+
+```text
+pump-telemetry-monitor/
+├── .gitignore
+├── README.md
+├── Architecture.md
+├── Tasks.md
+├── CLAUDE.md                          (AI context file)
+├── PumpTelemetry.slnx                 (or .sln, whichever the SDK generates)
+├── src/
+│   └── PumpTelemetry/
+│       ├── PumpTelemetry.csproj
+│       ├── Program.cs
+│       ├── Models/
+│       │   ├── TelemetryReading.cs
+│       │   ├── TelemetryMessage.cs
+│       │   └── Alert.cs
+│       ├── Alerts/
+│       │   ├── AlertOptions.cs
+│       │   ├── AlertDetector.cs
+│       │   ├── IAlertSink.cs
+│       │   └── ConsoleAlertSink.cs
+│       ├── Simulation/
+│       │   ├── DeviceProfile.cs
+│       │   └── DeviceSimulator.cs
+│       └── Pipeline/
+│           ├── TelemetryPipeline.cs
+│           ├── SilenceWatchdog.cs
+│           └── PipelineStats.cs
+└── tests/
+    └── PumpTelemetry.Tests/
+        ├── PumpTelemetry.Tests.csproj
+        ├── AlertDetectorTests.cs
+        ├── DeviceSimulatorTests.cs
+        ├── TelemetryPipelineTests.cs
+        └── CollectingAlertSink.cs
+```
+
+## PR overview
+
+- [ ] PR 1: Project scaffold (10 min)
+- [ ] PR 2: Models and reading-based alerts (45 min)
+- [ ] PR 3: Silence detection with an injectable clock (30 min)
+- [ ] PR 4: Device simulator with fault injection (30 min)
+- [ ] PR 5: Channel pipeline, watchdog, and pipeline tests (45 min)
+- [ ] PR 6: Program wiring, console output, and graceful shutdown (30 min)
+- [ ] PR 7: README and cleanup (30 min)
+
+Estimated total: 3 hours 40 minutes.
+
+## PR 1: Project scaffold
+
+Branch: `chore/scaffold` · Estimate: 10 min
+
+Goal: an empty solution that builds and runs one placeholder test, so every later PR has a green baseline.
+
+- [x] Create the GitHub repository with a neutral name and description
+- [x] Add the gitignore, this task list, the architecture notes, and the AI context file
+- [ ] Create the solution file
+  - Create: `PumpTelemetry.slnx`
+- [ ] Create the console project targeting .NET 10 with nullable enabled and warnings as errors
+  - Create: `src/PumpTelemetry/PumpTelemetry.csproj`
+  - Create: `src/PumpTelemetry/Program.cs` (placeholder that prints one line)
+- [ ] Create the xUnit test project and reference the console project
+  - Create: `tests/PumpTelemetry.Tests/PumpTelemetry.Tests.csproj`
+- [ ] Add both projects to the solution
+  - Edit: `PumpTelemetry.slnx`
+- [ ] Add a one-line README stub
+  - Create: `README.md`
+
+Done when: `dotnet build` and `dotnet test` both succeed from a fresh clone.
+
+## PR 2: Models and reading-based alerts
+
+Branch: `feat/alert-detector` · Estimate: 45 min
+
+Goal: the core rules for pressure and ordering, as a plain synchronous class with no concurrency.
+
+- [ ] Define the reading record: DeviceId, Timestamp, Pressure, Temperature, SequenceNumber
+  - Create: `src/PumpTelemetry/Models/TelemetryReading.cs`
+- [ ] Define the channel message type: either a reading or a tick
+  - Create: `src/PumpTelemetry/Models/TelemetryMessage.cs`
+- [ ] Define the alert record and alert type enum (PressureHigh, OutOfOrder, DeviceSilent)
+  - Create: `src/PumpTelemetry/Models/Alert.cs`
+- [ ] Define alert settings: pressure threshold (default 100) and silence timeout (default 5 seconds)
+  - Create: `src/PumpTelemetry/Alerts/AlertOptions.cs`
+- [ ] Implement `AlertDetector.Process(reading)` returning zero or more alerts
+  - Create: `src/PumpTelemetry/Alerts/AlertDetector.cs`
+  - [ ] Pressure above threshold raises PressureHigh
+  - [ ] Sequence number at or below the highest seen for that device raises OutOfOrder
+  - [ ] The highest sequence number seen never moves backwards
+  - [ ] A gap does not alert and is not tracked
+  - [ ] State is tracked per device in a plain dictionary
+- [ ] Unit tests
+  - Create: `tests/PumpTelemetry.Tests/AlertDetectorTests.cs`
+  - [ ] Pressure above threshold alerts
+  - [ ] Pressure at or below threshold does not alert
+  - [ ] In-order readings do not alert
+  - [ ] Lower sequence number alerts
+  - [ ] Duplicate sequence number alerts
+  - [ ] A gap does not alert
+  - [ ] After a late reading (2, 10, 3), the next in-order reading (11) does not alert and a stale one (4) does
+  - [ ] Two devices keep independent sequence state
+
+Done when: all detector tests pass and the detector has no reference to tasks, channels, or the console.
+
+## PR 3: Silence detection with an injectable clock
+
+Branch: `feat/silence-detection` · Estimate: 30 min
+
+Goal: detect a device that has stopped sending, tested with a fake clock so no test waits in real time.
+
+- [ ] Add the fake clock test package (`Microsoft.Extensions.TimeProvider.Testing`)
+  - Edit: `tests/PumpTelemetry.Tests/PumpTelemetry.Tests.csproj`
+- [ ] Inject `TimeProvider` into the detector and record last seen time per device on each reading
+  - Edit: `src/PumpTelemetry/Alerts/AlertDetector.cs`
+- [ ] Implement `AlertDetector.CheckSilence()` returning DeviceSilent alerts
+  - Edit: `src/PumpTelemetry/Alerts/AlertDetector.cs`
+  - [ ] Alert when a device has been quiet for more than the timeout
+  - [ ] Alert once per silent episode, not on every check
+  - [ ] Reset when the device sends again
+  - [ ] A device that has never sent a reading is not tracked (known limitation, noted in the README)
+- [ ] Unit tests using `FakeTimeProvider`
+  - Edit: `tests/PumpTelemetry.Tests/AlertDetectorTests.cs`
+  - [ ] No alert at exactly 5 seconds
+  - [ ] One alert after 5.1 seconds
+  - [ ] No second alert on the next check
+  - [ ] Alerts again after the device recovers and goes quiet a second time
+  - [ ] Only the silent device alerts when others are still sending
+
+Done when: silence tests pass with zero real delays.
+
+## PR 4: Device simulator with fault injection
+
+Branch: `feat/device-simulator` · Estimate: 30 min
+
+Goal: simulated devices that emit readings on their own schedule and can misbehave on demand.
+
+- [ ] Define a device profile: device id, random seed, normal pressure and temperature ranges, and optional faults (pressure spike, sequence swap, silent period)
+  - Create: `src/PumpTelemetry/Simulation/DeviceProfile.cs`
+- [ ] Implement the simulator
+  - Create: `src/PumpTelemetry/Simulation/DeviceSimulator.cs`
+  - [ ] `NextReading()` builds the next reading with no waiting and no I/O, and applies the configured faults
+  - [ ] `NextDelay()` returns the wait before the next reading: 100 to 500 ms, or the silent period when that fault is due
+  - [ ] Uses its own seeded `Random` instance
+  - [ ] Increments the sequence number per reading
+  - [ ] `RunAsync` is a thin loop: write `NextReading()` to the `ChannelWriter<TelemetryMessage>`, then `Task.Delay(NextDelay(), timeProvider, token)`
+  - [ ] Exits quietly when the cancellation token fires
+- [ ] Unit tests on `NextReading()` and `NextDelay()` only (no loop, no clock)
+  - Create: `tests/PumpTelemetry.Tests/DeviceSimulatorTests.cs`
+  - [ ] Sequence numbers increase by one with no faults configured
+  - [ ] A sequence swap fault produces exactly one out-of-order pair
+  - [ ] A pressure spike fault produces a reading above the threshold at the configured point
+  - [ ] Delays stay within 100 to 500 ms, except the configured silent period
+  - [ ] The same seed produces the same readings
+
+Done when: simulator tests pass and a simulator can be cancelled without throwing.
+
+## PR 5: Channel pipeline, watchdog, and pipeline tests
+
+Branch: `feat/pipeline` · Estimate: 45 min
+
+Goal: connect producers to the detector through one channel and one consumer, and prove it under parallel load.
+
+- [ ] Define the alert output contract
+  - Create: `src/PumpTelemetry/Alerts/IAlertSink.cs`
+- [ ] Define counters for readings processed, alerts raised, and readings dropped
+  - Create: `src/PumpTelemetry/Pipeline/PipelineStats.cs`
+  - [ ] The dropped counter uses `Interlocked`, because the drop callback runs on producer threads
+- [ ] Implement the pipeline
+  - Create: `src/PumpTelemetry/Pipeline/TelemetryPipeline.cs`
+  - [ ] Bounded channel, single reader, DropOldest, capacity as a constructor parameter (default 1,000)
+  - [ ] Drop callback counts dropped readings only, not dropped ticks
+  - [ ] Consumer loop reads until the channel completes, with no cancellation token on the read
+  - [ ] Readings go to `Process`, ticks go to `CheckSilence`
+  - [ ] Each alert goes to the sink
+  - [ ] Per-message try/catch so one bad message cannot end the loop
+- [ ] Implement the watchdog that writes a tick every second
+  - Create: `src/PumpTelemetry/Pipeline/SilenceWatchdog.cs`
+- [ ] Add a sink for tests that stores alerts in a list
+  - Create: `tests/PumpTelemetry.Tests/CollectingAlertSink.cs`
+- [ ] Pipeline tests
+  - Create: `tests/PumpTelemetry.Tests/TelemetryPipelineTests.cs`
+  - [ ] Ordering under load: capacity 5,000; 5 producers each write 1,000 in-order readings in parallel; exactly 5,000 are processed with zero OutOfOrder alerts and zero drops
+  - [ ] Drop accounting: capacity 10; write 25 readings before the consumer starts; exactly 15 are counted as dropped and the newest 10 are processed
+  - [ ] Dropped ticks are not counted as dropped readings
+  - [ ] Drain: complete the writer with readings still buffered; every buffered reading is processed before the consumer ends
+  - [ ] A tick after a quiet period produces a DeviceSilent alert through the sink
+  - [ ] Tests wait on the consumer task with a timeout, never on a fixed delay
+
+Done when: pipeline tests pass 20 runs in a row.
+
+## PR 6: Program wiring, console output, and graceful shutdown
+
+Branch: `feat/console-app` · Estimate: 30 min
+
+Goal: a runnable demo that shows all three alerts within about 30 seconds and exits cleanly on Ctrl+C.
+
+- [ ] Implement the console sink: one line per alert with time, device, type, and triggering value, colored by type
+  - Create: `src/PumpTelemetry/Alerts/ConsoleAlertSink.cs`
+- [ ] Wire everything together
+  - Edit: `src/PumpTelemetry/Program.cs`
+  - [ ] Define 4 device profiles: one healthy, one with pressure spikes, one with a sequence swap, one that goes silent for 7 seconds
+  - [ ] Start the pipeline consumer, the watchdog, and one task per device
+  - [ ] Handle `Console.CancelKeyPress` with `e.Cancel = true` and cancel the shared token
+  - [ ] Shutdown order: await producers and watchdog, complete the writer, await the consumer
+  - [ ] Print a summary line with readings processed, alerts raised, and readings dropped
+- [ ] Manual check
+  - [ ] All three alert types appear within 30 seconds
+  - [ ] The silence alert prints once and clears when the device returns
+  - [ ] Ctrl+C exits with code 0, no stack trace, and a summary
+
+Done when: the manual check passes twice in a row with the same output shape.
+
+## PR 7: README and cleanup
+
+Branch: `docs/readme` · Estimate: 30 min
+
+Goal: a repository that a new reader can understand and run in a few minutes.
+
+- [ ] Write the README (one page)
+  - Edit: `README.md`
+  - [ ] What it does and how to run and test it
+  - [ ] Architecture: producers, channel, single consumer, detector, sink
+  - [ ] Concurrency approach: why one consumer, why a bounded channel with DropOldest, why ticks go through the channel, shutdown order
+  - [ ] Behavior decisions: highest sequence seen, duplicates, gaps, one silence alert per episode
+  - [ ] Known limitations: a device that never sends is not tracked; readings can be dropped under sustained overload and are counted
+  - [ ] How AI tools were used: what was generated, what was rejected or rewritten and why
+  - [ ] How it would scale: partition by DeviceId
+- [ ] Bring the AI context file and architecture notes in line with the final code
+  - Edit: `CLAUDE.md`
+  - Edit: `Architecture.md`
+- [ ] Final cleanup pass
+  - Edit: any file under `src/` and `tests/` as needed
+  - [ ] Remove unused usings, dead code, and leftover comments
+  - [ ] Confirm naming is consistent across files
+  - [ ] Confirm the build has zero warnings
+- [ ] Tick completed items in this file
+  - Edit: `Tasks.md`
+- [ ] Fresh clone check: clone to a new folder, then `dotnet run --project src/PumpTelemetry` and `dotnet test`
+
+Done when: the fresh clone check passes and every box above is ticked.

@@ -1,0 +1,95 @@
+# CLAUDE.md
+
+Guidance for AI assistants and humans working in the Pump Telemetry Monitor repository.
+
+## Project overview
+
+Pump Telemetry Monitor is a small C# console application. It simulates telemetry from four pumps and prints an alert when a reading looks abnormal:
+
+- pressure above a threshold
+- a sequence number that arrives out of order
+- a device that has been silent for more than 5 seconds
+
+It is one process. There is no UI, database, network call, authentication, or configuration system, and none should be added. The goal is a small, correct design that is easy to read and explain.
+
+- `Architecture.md` shows the components, the runtime flow, and the shutdown order.
+- `Tasks.md` is the build checklist, grouped by pull request.
+- `PRD.md` and `DECISIONS.md` are local planning notes. They are gitignored and may not exist in a clone.
+
+## Tech stack
+
+- .NET 10, C#, nullable reference types on, warnings as errors
+- Console app with a plain `Main`: no Generic Host, no dependency injection container
+- `System.Threading.Channels`, `Task`, `CancellationTokenSource`, `PeriodicTimer`, `TimeProvider` (all built in)
+- xUnit with its built-in `Assert`
+- `Microsoft.Extensions.TimeProvider.Testing` (`FakeTimeProvider`) in the test project only
+
+## Commands
+
+| Task | Command |
+|------|---------|
+| Build | `dotnet build` |
+| Run the app | `dotnet run --project src/PumpTelemetry` |
+| Run all tests | `dotnet test` |
+| Run one test class | `dotnet test --filter "FullyQualifiedName~AlertDetectorTests"` |
+| Format | `dotnet format` |
+
+## Architecture rules
+
+Data flows one way: device simulators and the silence watchdog write to one channel, a single consumer reads it, the consumer calls the alert detector, and alerts go to a sink.
+
+- **One consumer owns all alert state.** `AlertDetector` is a plain synchronous class with per-device state in a `Dictionary`. It has no locks and no reference to tasks, channels, or the console.
+- **No extra concurrency machinery.** Do not add `lock`, `ConcurrentDictionary`, `Task.Run` wrappers, or new threads. The single consumer makes them unnecessary.
+- **One exception: the dropped readings counter.** The channel's drop callback runs on producer threads, so that counter uses `Interlocked`. It counts dropped readings only, not dropped ticks.
+- **Producers never wait.** The channel is bounded with `DropOldest`. Capacity is a constructor parameter (default 1,000) so tests can choose it.
+- **Silence checks go through the channel.** The watchdog writes a tick message once per second. It never touches detector state directly.
+- **Shutdown order is fixed.** Cancel the token, await every producer and the watchdog, complete the writer, then await the consumer. The consumer reads until the channel completes and takes no cancellation token on the read, so buffered readings are never lost.
+- **Time comes from `TimeProvider`.** Use `DateTimeOffset` in UTC from `TimeProvider.GetUtcNow()`. Never use `DateTime.Now`.
+- **Randomness is per device.** Each simulator owns one seeded `Random`. `Random` is not thread safe, and seeds keep runs repeatable.
+- **Settings live in code.** Thresholds and timeouts are defaults on `AlertOptions`. Do not add config files or command line parsing.
+- **Interfaces need a reason.** `IAlertSink` exists so tests can collect alerts. Do not add an interface that has only one implementation and no test that needs it.
+
+## Alert behavior
+
+- **Pressure:** every reading above the threshold alerts. A reading exactly at the threshold does not. There is no cooldown.
+- **Out of order:** a reading alerts when its sequence number is at or below the highest one seen for that device. A duplicate therefore alerts. The highest value seen does not move backwards.
+- **Gaps:** a jump forward (5, then 8) does not alert and is not tracked.
+- **Silence:** a device alerts once when it has been quiet for more than 5 seconds, measured from the time the app received its last reading. The alert resets when the device sends again. A device that has never sent a reading is not tracked.
+
+## Testing
+
+Every change ships with tests. A change without tests is not done.
+
+- No real waiting. Never use `Task.Delay` or `Thread.Sleep` to wait for a result.
+- Use `FakeTimeProvider` in detector tests only. Do not mix a fake clock with the real async pipeline.
+- Test the simulator through its pure `NextReading()` and `NextDelay()` methods, not through its loop.
+- Pipeline tests complete the writer and await the consumer task with a timeout.
+- Each test has one exact expected result. Do not write assertions that pass for a range of outcomes.
+- Bug fixes start with a failing test that reproduces the bug.
+- Do not delete, skip, or weaken a test to make a change pass without explicit approval.
+- Run `dotnet build` and `dotnet test` before calling a task complete, and report the actual results.
+
+## Code conventions
+
+- Records for immutable messages (`TelemetryReading`, `TelemetryMessage`, `Alert`).
+- Names match the domain: device, reading, alert, threshold, tick.
+- Small, focused classes. No dead code, commented out code, or unexplained TODOs.
+- Add no NuGet packages to the app project. New test packages need a stated reason.
+- Never commit secrets.
+
+## Workflow
+
+1. Read this file, `Architecture.md`, and the relevant section of `Tasks.md` before starting.
+2. Work on a feature branch, one pull request per task group in `Tasks.md`. Never commit directly to the default branch.
+3. Write the tests first or alongside the code.
+4. Run the build and the tests, and fix any failure.
+5. Update `README.md`, `Architecture.md`, `Tasks.md`, and this file in the same change when behavior, structure, or commands change.
+6. Use clear commit messages that say what changed and why.
+
+## Definition of done
+
+- [ ] `dotnet build` has zero warnings
+- [ ] `dotnet test` passes with no real delays
+- [ ] Tests added or updated for the change
+- [ ] The architecture rules above still hold
+- [ ] Relevant `.md` files updated
