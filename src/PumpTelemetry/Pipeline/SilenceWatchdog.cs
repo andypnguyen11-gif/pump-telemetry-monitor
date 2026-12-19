@@ -16,7 +16,7 @@ public sealed class SilenceWatchdog(TimeSpan interval, TimeProvider timeProvider
         {
             while (await timer.WaitForNextTickAsync(cancellationToken))
             {
-                await writer.WriteAsync(new TelemetryMessage.Tick(), cancellationToken);
+                await writer.WriteAsync(new TelemetryMessage.Tick(timeProvider.GetTimestamp()), cancellationToken);
             }
         }
         catch (OperationCanceledException)

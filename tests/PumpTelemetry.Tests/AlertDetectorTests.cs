@@ -20,10 +20,16 @@ public class AlertDetectorTests
     private static TelemetryReading Reading(string deviceId, long sequence, double pressure = 50.0) =>
         new(deviceId, Start.AddSeconds(sequence), pressure, Temperature: 40.0, sequence);
 
+    // Stamps the reading or the tick with the clock's current time, as a producer does when it writes
+    // to the channel with a consumer that is keeping up.
+    private IReadOnlyList<Alert> Process(TelemetryReading reading) => _detector.Process(reading, _clock.GetTimestamp());
+
+    private IReadOnlyList<Alert> CheckSilence() => _detector.CheckSilence(_clock.GetTimestamp());
+
     [Fact]
     public void Pressure_above_threshold_raises_PressureHigh()
     {
-        var alerts = _detector.Process(Reading("pump-1", sequence: 1, pressure: 100.1));
+        var alerts = Process(Reading("pump-1", sequence: 1, pressure: 100.1));
 
         var alert = Assert.Single(alerts);
         Assert.Equal(AlertType.PressureHigh, alert.Type);
@@ -36,7 +42,7 @@ public class AlertDetectorTests
     [InlineData(99.9)]
     public void Pressure_at_or_below_threshold_does_not_alert(double pressure)
     {
-        var alerts = _detector.Process(Reading("pump-1", sequence: 1, pressure));
+        var alerts = Process(Reading("pump-1", sequence: 1, pressure));
 
         Assert.Empty(alerts);
     }
@@ -46,7 +52,7 @@ public class AlertDetectorTests
     {
         var detector = new AlertDetector(new AlertOptions { PressureThreshold = 60.0 }, _clock);
 
-        var alerts = detector.Process(Reading("pump-1", sequence: 1, pressure: 60.5));
+        var alerts = detector.Process(Reading("pump-1", sequence: 1, pressure: 60.5), _clock.GetTimestamp());
 
         Assert.Equal(AlertType.PressureHigh, Assert.Single(alerts).Type);
     }
@@ -54,18 +60,18 @@ public class AlertDetectorTests
     [Fact]
     public void In_order_readings_do_not_alert()
     {
-        Assert.Empty(_detector.Process(Reading("pump-1", 1)));
-        Assert.Empty(_detector.Process(Reading("pump-1", 2)));
-        Assert.Empty(_detector.Process(Reading("pump-1", 3)));
+        Assert.Empty(Process(Reading("pump-1", 1)));
+        Assert.Empty(Process(Reading("pump-1", 2)));
+        Assert.Empty(Process(Reading("pump-1", 3)));
     }
 
     [Fact]
     public void Lower_sequence_number_raises_OutOfOrder()
     {
-        _detector.Process(Reading("pump-1", 1));
-        _detector.Process(Reading("pump-1", 3));
+        Process(Reading("pump-1", 1));
+        Process(Reading("pump-1", 3));
 
-        var alerts = _detector.Process(Reading("pump-1", 2));
+        var alerts = Process(Reading("pump-1", 2));
 
         var alert = Assert.Single(alerts);
         Assert.Equal(AlertType.OutOfOrder, alert.Type);
@@ -75,9 +81,9 @@ public class AlertDetectorTests
     [Fact]
     public void Duplicate_sequence_number_raises_OutOfOrder()
     {
-        _detector.Process(Reading("pump-1", 1));
+        Process(Reading("pump-1", 1));
 
-        var alerts = _detector.Process(Reading("pump-1", 1));
+        var alerts = Process(Reading("pump-1", 1));
 
         Assert.Equal(AlertType.OutOfOrder, Assert.Single(alerts).Type);
     }
@@ -85,9 +91,9 @@ public class AlertDetectorTests
     [Fact]
     public void Gap_in_sequence_does_not_alert()
     {
-        _detector.Process(Reading("pump-1", 5));
+        Process(Reading("pump-1", 5));
 
-        var alerts = _detector.Process(Reading("pump-1", 8));
+        var alerts = Process(Reading("pump-1", 8));
 
         Assert.Empty(alerts);
     }
@@ -95,20 +101,20 @@ public class AlertDetectorTests
     [Fact]
     public void Late_reading_does_not_lower_the_highest_sequence_seen()
     {
-        _detector.Process(Reading("pump-1", 2));
-        _detector.Process(Reading("pump-1", 10));
-        _detector.Process(Reading("pump-1", 3));
+        Process(Reading("pump-1", 2));
+        Process(Reading("pump-1", 10));
+        Process(Reading("pump-1", 3));
 
-        Assert.Equal(AlertType.OutOfOrder, Assert.Single(_detector.Process(Reading("pump-1", 4))).Type);
-        Assert.Empty(_detector.Process(Reading("pump-1", 11)));
+        Assert.Equal(AlertType.OutOfOrder, Assert.Single(Process(Reading("pump-1", 4))).Type);
+        Assert.Empty(Process(Reading("pump-1", 11)));
     }
 
     [Fact]
     public void Devices_keep_independent_sequence_state()
     {
-        _detector.Process(Reading("pump-1", 5));
+        Process(Reading("pump-1", 5));
 
-        var alerts = _detector.Process(Reading("pump-2", 1));
+        var alerts = Process(Reading("pump-2", 1));
 
         Assert.Empty(alerts);
     }
@@ -116,9 +122,9 @@ public class AlertDetectorTests
     [Fact]
     public void One_reading_can_raise_both_alerts()
     {
-        _detector.Process(Reading("pump-1", 2));
+        Process(Reading("pump-1", 2));
 
-        var alerts = _detector.Process(Reading("pump-1", 1, pressure: 150.0));
+        var alerts = Process(Reading("pump-1", 1, pressure: 150.0));
 
         Assert.Equal([AlertType.PressureHigh, AlertType.OutOfOrder], alerts.Select(a => a.Type));
     }
@@ -126,19 +132,19 @@ public class AlertDetectorTests
     [Fact]
     public void Device_quiet_for_exactly_the_timeout_does_not_alert()
     {
-        _detector.Process(Reading("pump-1", 1));
+        Process(Reading("pump-1", 1));
         _clock.Advance(TimeSpan.FromSeconds(5));
 
-        Assert.Empty(_detector.CheckSilence());
+        Assert.Empty(CheckSilence());
     }
 
     [Fact]
     public void Device_quiet_for_longer_than_the_timeout_raises_DeviceSilent()
     {
-        _detector.Process(Reading("pump-1", 1));
+        Process(Reading("pump-1", 1));
         _clock.Advance(TimeSpan.FromSeconds(5.1));
 
-        var alert = Assert.Single(_detector.CheckSilence());
+        var alert = Assert.Single(CheckSilence());
 
         Assert.Equal(AlertType.DeviceSilent, alert.Type);
         Assert.Equal("pump-1", alert.DeviceId);
@@ -148,48 +154,48 @@ public class AlertDetectorTests
     [Fact]
     public void Silent_device_alerts_only_once_per_outage()
     {
-        _detector.Process(Reading("pump-1", 1));
+        Process(Reading("pump-1", 1));
         _clock.Advance(TimeSpan.FromSeconds(6));
-        Assert.Single(_detector.CheckSilence());
+        Assert.Single(CheckSilence());
 
         _clock.Advance(TimeSpan.FromSeconds(1));
 
-        Assert.Empty(_detector.CheckSilence());
+        Assert.Empty(CheckSilence());
     }
 
     [Fact]
     public void Device_alerts_again_after_it_recovers_and_goes_quiet_a_second_time()
     {
-        _detector.Process(Reading("pump-1", 1));
+        Process(Reading("pump-1", 1));
         _clock.Advance(TimeSpan.FromSeconds(6));
-        Assert.Single(_detector.CheckSilence());
+        Assert.Single(CheckSilence());
 
-        _detector.Process(Reading("pump-1", 2));
+        Process(Reading("pump-1", 2));
         _clock.Advance(TimeSpan.FromSeconds(6));
 
-        Assert.Equal(AlertType.DeviceSilent, Assert.Single(_detector.CheckSilence()).Type);
+        Assert.Equal(AlertType.DeviceSilent, Assert.Single(CheckSilence()).Type);
     }
 
     [Fact]
     public void Reading_before_the_timeout_restarts_the_silence_clock()
     {
-        _detector.Process(Reading("pump-1", 1));
+        Process(Reading("pump-1", 1));
         _clock.Advance(TimeSpan.FromSeconds(4));
-        _detector.Process(Reading("pump-1", 2));
+        Process(Reading("pump-1", 2));
         _clock.Advance(TimeSpan.FromSeconds(4));
 
-        Assert.Empty(_detector.CheckSilence());
+        Assert.Empty(CheckSilence());
     }
 
     [Fact]
     public void Only_the_silent_device_alerts_when_others_are_still_sending()
     {
-        _detector.Process(Reading("pump-1", 1));
+        Process(Reading("pump-1", 1));
         _clock.Advance(TimeSpan.FromSeconds(3));
-        _detector.Process(Reading("pump-2", 1));
+        Process(Reading("pump-2", 1));
         _clock.Advance(TimeSpan.FromSeconds(3));
 
-        var alert = Assert.Single(_detector.CheckSilence());
+        var alert = Assert.Single(CheckSilence());
 
         Assert.Equal("pump-1", alert.DeviceId);
     }
@@ -198,10 +204,38 @@ public class AlertDetectorTests
     public void Silence_is_measured_from_receive_time_not_the_device_timestamp()
     {
         var readingWithOldDeviceClock = Reading("pump-1", 1) with { Timestamp = Start.AddHours(-1) };
-        _detector.Process(readingWithOldDeviceClock);
+        Process(readingWithOldDeviceClock);
         _clock.Advance(TimeSpan.FromSeconds(1));
 
-        Assert.Empty(_detector.CheckSilence());
+        Assert.Empty(CheckSilence());
+    }
+
+    [Fact]
+    public void A_consumer_that_falls_behind_does_not_make_a_sending_device_look_silent()
+    {
+        Process(Reading("pump-1", 1));
+        _clock.Advance(TimeSpan.FromSeconds(1));
+        var tickTimestamp = _clock.GetTimestamp();
+
+        // The tick waits in the channel for 6 seconds before the consumer reads it.
+        _clock.Advance(TimeSpan.FromSeconds(6));
+
+        Assert.Empty(_detector.CheckSilence(tickTimestamp));
+    }
+
+    [Fact]
+    public void A_consumer_that_falls_behind_does_not_hide_a_silent_device()
+    {
+        var readingTimestamp = _clock.GetTimestamp();
+        _clock.Advance(TimeSpan.FromSeconds(6));
+        var tickTimestamp = _clock.GetTimestamp();
+
+        // Both messages wait in the channel and are then read one straight after the other.
+        _clock.Advance(TimeSpan.FromSeconds(10));
+        _detector.Process(Reading("pump-1", 1), readingTimestamp);
+
+        var alert = Assert.Single(_detector.CheckSilence(tickTimestamp));
+        Assert.Equal("no reading for 6.0 s", alert.Detail);
     }
 
     [Fact]
@@ -209,7 +243,7 @@ public class AlertDetectorTests
     {
         _clock.Advance(TimeSpan.FromSeconds(60));
 
-        Assert.Empty(_detector.CheckSilence());
+        Assert.Empty(CheckSilence());
     }
 
     [Fact]
@@ -217,11 +251,11 @@ public class AlertDetectorTests
     {
         var clock = new JumpingClock(Start);
         var detector = new AlertDetector(new AlertOptions(), clock);
-        detector.Process(Reading("pump-1", 1));
+        detector.Process(Reading("pump-1", 1), clock.GetTimestamp());
 
         clock.StepWallClock(TimeSpan.FromSeconds(10));
 
-        Assert.Empty(detector.CheckSilence());
+        Assert.Empty(detector.CheckSilence(clock.GetTimestamp()));
     }
 
     [Fact]
@@ -229,12 +263,12 @@ public class AlertDetectorTests
     {
         var clock = new JumpingClock(Start);
         var detector = new AlertDetector(new AlertOptions(), clock);
-        detector.Process(Reading("pump-1", 1));
+        detector.Process(Reading("pump-1", 1), clock.GetTimestamp());
 
         clock.StepWallClock(TimeSpan.FromHours(-1));
         clock.Advance(TimeSpan.FromSeconds(6));
 
-        var alert = Assert.Single(detector.CheckSilence());
+        var alert = Assert.Single(detector.CheckSilence(clock.GetTimestamp()));
         Assert.Equal(AlertType.DeviceSilent, alert.Type);
         Assert.Equal("no reading for 6.0 s", alert.Detail);
     }
@@ -242,7 +276,7 @@ public class AlertDetectorTests
     [Fact]
     public void Pressure_alert_text_does_not_depend_on_the_machine_culture()
     {
-        var alerts = WithCulture("de-DE", () => _detector.Process(Reading("pump-1", sequence: 1, pressure: 130.5)));
+        var alerts = WithCulture("de-DE", () => Process(Reading("pump-1", sequence: 1, pressure: 130.5)));
 
         Assert.Equal("pressure 130.5 psi is above 100.0", Assert.Single(alerts).Detail);
     }
@@ -250,10 +284,10 @@ public class AlertDetectorTests
     [Fact]
     public void Silence_alert_text_does_not_depend_on_the_machine_culture()
     {
-        _detector.Process(Reading("pump-1", 1));
+        Process(Reading("pump-1", 1));
         _clock.Advance(TimeSpan.FromSeconds(6));
 
-        var alerts = WithCulture("de-DE", _detector.CheckSilence);
+        var alerts = WithCulture("de-DE", CheckSilence);
 
         Assert.Equal("no reading for 6.0 s", Assert.Single(alerts).Detail);
     }

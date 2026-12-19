@@ -64,13 +64,13 @@ public sealed class TelemetryPipeline
         switch (message)
         {
             case TelemetryMessage.Reading reading:
-                alerts = _detector.Process(reading.Value);
+                alerts = _detector.Process(reading.Value, reading.ReceivedTimestamp);
 
                 // "Processed" means the detector has seen it, even if writing one of its alerts fails below.
                 Stats.RecordReadingProcessed();
                 break;
-            case TelemetryMessage.Tick:
-                alerts = _detector.CheckSilence();
+            case TelemetryMessage.Tick tick:
+                alerts = _detector.CheckSilence(tick.Timestamp);
                 break;
             default:
                 throw new InvalidOperationException($"Unknown message type {message.GetType().Name}");
