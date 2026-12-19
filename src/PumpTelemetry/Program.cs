@@ -55,14 +55,16 @@ public static class Program
             .ToList();
 
         // Shutdown order matters:
-        // 1. The token is cancelled (Ctrl+C, or a producer failing) and every producer and the watchdog stop.
+        // 1. The token is cancelled (Ctrl+C, or a producer or the consumer failing) and every producer and
+        //    the watchdog stop.
         // 2. Only then is the writer completed. Completing it earlier would make a late write throw.
         // 3. The consumer reads whatever is still buffered and then ends on its own.
         try
         {
-            // A producer only ends when it is cancelled or when it fails. Without this, a failed producer
-            // would go unnoticed until Ctrl+C, so treat the first one to end as a signal to stop them all.
-            await Task.WhenAny(producers);
+            // A producer only ends when it is cancelled or when it fails, and the consumer only ends early
+            // when it fails. Without this, either failure would go unnoticed until Ctrl+C, so treat the
+            // first task to end as a signal to stop them all.
+            await Task.WhenAny(producers.Append(consumer));
             shutdown.Cancel();
 
             // Rethrows a producer's failure, but only after every producer has stopped.
@@ -71,6 +73,8 @@ public static class Program
         finally
         {
             pipeline.Writer.Complete();
+
+            // Rethrows the consumer's failure, if that is what stopped the app.
             await consumer;
         }
 
