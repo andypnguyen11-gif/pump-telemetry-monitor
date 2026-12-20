@@ -90,7 +90,7 @@ The architecture rules about locks and concurrent collections describe the core 
 ### Components
 
 - **`MonitorSession`** owns one run at a time: the four device profiles (the same four as the console app), the simulators, the `CancellationTokenSource`, and the task returned by `Program.RunAsync`. It exposes `Start()`, `StopAsync()`, `RequestFault(deviceId, fault)`, and `SetConsumerDelay(TimeSpan)`. Channel capacity is 50 so drops appear within seconds of slowing the consumer.
-- **`EventBroadcaster`** implements `IPipelineObserver` and `IAlertSink`. It maps each callback to a JSON event and writes it to every client. Each client has its own bounded channel with `DropOldest`, so a stalled browser tab cannot slow the pipeline. After mapping a handled message it awaits the current consumer delay, if any, through `TimeProvider`.
+- **`EventBroadcaster`** implements `IPipelineObserver`. It maps each callback to a JSON event and writes it to every client. Alerts reach the browser inside `message-handled`, and the session passes a `ConsoleAlertSink` so the terminal still prints each alert. Each client has its own bounded channel with `DropOldest`, so a stalled browser tab cannot slow the pipeline. After mapping a handled message it awaits the current consumer delay, if any, through `TimeProvider`.
 - **Endpoints** are thin wrappers over those two classes.
 
 ### HTTP API
