@@ -19,6 +19,65 @@ public class DeviceSimulatorTests
         Enumerable.Range(0, count).Select(_ => simulator.NextReading()).ToList();
 
     [Fact]
+    public void A_requested_spike_applies_to_the_next_reading_only()
+    {
+        var simulator = Simulator(Healthy());
+        var untouched = Simulator(Healthy());
+        simulator.RequestFault(DeviceFault.PressureSpike);
+
+        var readings = Take(simulator, 2);
+        var expected = Take(untouched, 2);
+
+        Assert.Equal(130.0, readings[0].Pressure);
+        Assert.Equal(expected[1].Pressure, readings[1].Pressure);
+    }
+
+    [Fact]
+    public void A_requested_swap_exchanges_the_next_two_sequence_numbers()
+    {
+        var simulator = Simulator(Healthy());
+        simulator.RequestFault(DeviceFault.SequenceSwap);
+
+        var readings = Take(simulator, 3);
+
+        Assert.Equal([2L, 1, 3], readings.Select(r => r.SequenceNumber));
+    }
+
+    [Fact]
+    public void A_requested_silence_applies_to_the_next_delay_only()
+    {
+        var simulator = Simulator(Healthy());
+        simulator.RequestFault(DeviceFault.Silence);
+
+        simulator.NextReading();
+        var silence = simulator.NextDelay();
+        simulator.NextReading();
+        var normal = simulator.NextDelay();
+
+        Assert.Equal(TimeSpan.FromSeconds(7), silence);
+        Assert.InRange(normal, MinDelay, MaxDelay);
+    }
+
+    [Fact]
+    public void A_repeated_request_is_applied_once()
+    {
+        var simulator = Simulator(Healthy());
+        simulator.RequestFault(DeviceFault.PressureSpike);
+        simulator.RequestFault(DeviceFault.PressureSpike);
+
+        var readings = Take(simulator, 2);
+
+        Assert.Equal(130.0, readings[0].Pressure);
+        Assert.InRange(readings[1].Pressure, 60.0, 90.0);
+    }
+
+    [Fact]
+    public void DeviceId_comes_from_the_profile()
+    {
+        Assert.Equal("pump-1", Simulator(Healthy()).DeviceId);
+    }
+
+    [Fact]
     public void Sequence_numbers_increase_by_one_with_no_faults()
     {
         var readings = Take(Simulator(Healthy()), 20);
