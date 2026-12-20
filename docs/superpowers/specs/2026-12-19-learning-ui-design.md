@@ -83,7 +83,7 @@ Only the consumer calls it, passing the stamp of the message it just handled. Th
 
 ## Dashboard host (`src/PumpTelemetry.Dashboard`)
 
-A new project using `Microsoft.NET.Sdk.Web`, added to `PumpTelemetry.slnx`, with the same nullable and warnings-as-errors settings. It listens on `http://localhost:5080` only.
+A new project using `Microsoft.NET.Sdk.Web`, added to `PumpTelemetry.slnx`, with the same nullable and warnings-as-errors settings. It listens on `http://localhost:5180` only.
 
 The architecture rules about locks and concurrent collections describe the core pipeline. This project serves several browser connections at once, so it may use a concurrent collection for its list of connected clients.
 
@@ -122,7 +122,7 @@ Pump cards update when a reading is handled, not when it is written. With a slow
 
 ## React app (`ui/`)
 
-Vite, React, and TypeScript, with plain CSS and no component library. The Vite dev server proxies `/api` to `http://localhost:5080`.
+Vite, React, and TypeScript, with plain CSS and no component library. The Vite dev server proxies `/api` to `http://localhost:5180`.
 
 ### Layout
 

@@ -23,7 +23,7 @@
 - Tests never wait in real time (`Task.Delay`, `Thread.Sleep`). Awaiting a task with a 10 second timeout is the existing pattern.
 - Each test has one exact expected result. Range checks only for values that are random by design.
 - Time comes from `TimeProvider`. Numbers in text use the invariant culture.
-- The dashboard listens on `http://localhost:5080` only. The Vite dev server is on `http://localhost:5173`.
+- The dashboard listens on `http://localhost:5180` only. The Vite dev server is on `http://localhost:5173`.
 - Run `dotnet build` and `dotnet test` from the repository root before each commit.
 
 ## Review Focus
@@ -456,7 +456,7 @@
   | `POST /api/run/start` | 204 | 409 already running |
 
 **Behavior:**
-- `Main` builds a `WebApplication`, calls `UseUrls("http://localhost:5080")`, registers `TimeProvider.System`, `EventBroadcaster`, and `MonitorSession` as singletons, maps the endpoints, starts the session, runs the app, and stops the session when the host shuts down (`ApplicationStopping`).
+- `Main` builds a `WebApplication`, calls `UseUrls("http://localhost:5180")`, registers `TimeProvider.System`, `EventBroadcaster`, and `MonitorSession` as singletons, maps the endpoints, starts the session, runs the app, and stops the session when the host shuts down (`ApplicationStopping`).
 - The events endpoint subscribes, writes until the request is aborted, and disposes the subscription in a `finally`. It sets `Cache-Control: no-cache`.
 - Error responses carry a one-line plain text reason, which the UI shows.
 - No tests at this level (see the spec). The checks below are manual.
@@ -475,15 +475,15 @@
   In another:
 
   ```bash
-  curl -s localhost:5080/api/state
+  curl -s localhost:5180/api/state
   # {"running":true,"devices":["pump-1","pump-2","pump-3","pump-4"],"pressureThreshold":100,"silenceTimeoutSeconds":5,"capacity":50,"consumerDelayMs":0}
-  curl -sN --max-time 3 localhost:5080/api/events | head -5      # lines starting with: data: {"type":"message-handled"
-  curl -s -o /dev/null -w "%{http_code}\n" -X POST localhost:5080/api/devices/pump-1/faults/spike   # 202
-  curl -s -o /dev/null -w "%{http_code}\n" -X POST localhost:5080/api/devices/pump-9/faults/spike   # 404
-  curl -s -o /dev/null -w "%{http_code}\n" -X POST localhost:5080/api/consumer/delay -H 'Content-Type: application/json' -d '{"milliseconds":5000}'   # 400
-  curl -s -o /dev/null -w "%{http_code}\n" -X POST localhost:5080/api/run/stop    # 204
-  curl -s -o /dev/null -w "%{http_code}\n" -X POST localhost:5080/api/run/stop    # 409
-  curl -s -o /dev/null -w "%{http_code}\n" -X POST localhost:5080/api/run/start   # 204
+  curl -sN --max-time 3 localhost:5180/api/events | head -5      # lines starting with: data: {"type":"message-handled"
+  curl -s -o /dev/null -w "%{http_code}\n" -X POST localhost:5180/api/devices/pump-1/faults/spike   # 202
+  curl -s -o /dev/null -w "%{http_code}\n" -X POST localhost:5180/api/devices/pump-9/faults/spike   # 404
+  curl -s -o /dev/null -w "%{http_code}\n" -X POST localhost:5180/api/consumer/delay -H 'Content-Type: application/json' -d '{"milliseconds":5000}'   # 400
+  curl -s -o /dev/null -w "%{http_code}\n" -X POST localhost:5180/api/run/stop    # 204
+  curl -s -o /dev/null -w "%{http_code}\n" -X POST localhost:5180/api/run/stop    # 409
+  curl -s -o /dev/null -w "%{http_code}\n" -X POST localhost:5180/api/run/start   # 204
   ```
 
   Then Ctrl+C the host. Expected: it exits without an error.
@@ -502,7 +502,7 @@
 
 **Files:**
 - Create: `ui/` with `npm create vite@latest ui -- --template react-ts`, then delete the template's demo content (`src/App.css`, `src/assets/`, `public/vite.svg`, the counter in `App.tsx`)
-- Modify: `ui/vite.config.ts` (proxy `/api` to `http://localhost:5080`; Vitest `environment: 'node'`), `ui/package.json` (add `vitest` as a dev dependency and `"test": "vitest run"`)
+- Modify: `ui/vite.config.ts` (proxy `/api` to `http://localhost:5180`; Vitest `environment: 'node'`), `ui/package.json` (add `vitest` as a dev dependency and `"test": "vitest run"`)
 - Create: `ui/src/events.ts`, `ui/src/state.ts`
 - Test: `ui/src/state.test.ts`
 
