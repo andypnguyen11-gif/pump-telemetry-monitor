@@ -1,3 +1,5 @@
+import { isChannelFull } from '../state'
+
 interface Props {
   depth: number
   capacity: number
@@ -5,7 +7,7 @@ interface Props {
 }
 
 export function ChannelView({ depth, capacity, dropped }: Props) {
-  const full = capacity > 0 && depth >= capacity
+  const full = isChannelFull(depth, capacity)
 
   return (
     <div className="channel">
@@ -23,7 +25,10 @@ export function ChannelView({ depth, capacity, dropped }: Props) {
         <span className="figure">{depth}</span> / {capacity} waiting
         {full && <span className="badge badge-warning">■ full</span>}
       </p>
-      <p className="muted">Full mode: DropOldest</p>
+      <p className="muted">
+        Full mode: DropOldest
+        {full && '. The count is taken just after the consumer removes a message, so a full channel reads one less than its capacity.'}
+      </p>
       {/* The key restarts the flash each time the count changes. */}
       <p key={dropped} className={dropped > 0 ? 'dropped flash' : 'dropped'}>
         <span className="figure">{dropped}</span> readings dropped

@@ -20,7 +20,8 @@ export const explanations: Record<ComponentKey, Explanation> = {
       'The logic lives in NextReading and NextDelay, which never wait, so tests can call them directly.',
     tryIt:
       'Press Spike, Swap sequence, or Go silent on a pump, then follow that pump through the detector table to the alert feed. ' +
-      'The cards show the last reading the consumer handled, so they lag when you slow the consumer.',
+      'The cards show the last reading the consumer handled, so they lag when you slow the consumer. ' +
+      'While the channel is dropping readings, the reading that carries your fault may be one of the dropped ones, and then nothing shows.',
     source: 'src/PumpTelemetry/Simulation/DeviceSimulator.cs',
   },
   ticks: {
@@ -45,7 +46,8 @@ export const explanations: Record<ComponentKey, Explanation> = {
       'It is bounded so memory stays capped, and it uses DropOldest so a write never waits: when it is full, the oldest message is thrown away to make room. ' +
       'Producers are never stalled by a slow consumer, and the cost is that readings can be lost, so every drop is counted.',
     tryIt:
-      'Move the consumer delay to 500 ms. The bar fills to 50 of 50 and the dropped count starts to climb, while the pumps keep writing at full speed.',
+      'Move the consumer delay to 500 ms. The bar fills and the dropped count starts to climb, while the pumps keep writing at full speed. ' +
+      'A full channel usually reads 49 of 50, because the count is taken just after the consumer removed a message.',
     source: 'src/PumpTelemetry/Pipeline/TelemetryPipeline.cs',
   },
   consumer: {
@@ -58,7 +60,8 @@ export const explanations: Record<ComponentKey, Explanation> = {
       'A message that fails is counted and the loop carries on, so one bad message cannot stop the app.',
     tryIt:
       'Raise the delay and watch "waited" grow: that is how long each message sat in the channel. ' +
-      'Silence alerts stay correct anyway, because quiet time is measured between the stamps on the messages, not from when the consumer got to them.',
+      'Waiting alone does not distort silence alerts, because quiet time is measured between the stamps on the messages. ' +
+      'Dropping does: once the channel is full, readings and ticks are thrown away, a dropped reading looks like silence, and silence alerts can be late or false, even for a healthy pump.',
     source: 'src/PumpTelemetry/Pipeline/TelemetryPipeline.cs',
   },
   detector: {
