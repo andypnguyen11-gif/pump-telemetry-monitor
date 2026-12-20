@@ -6,16 +6,20 @@ namespace PumpTelemetry;
 
 public static class Program
 {
+    /// <summary>
+    /// One healthy device and one for each kind of fault, so every alert type shows up within about 30 seconds.
+    /// </summary>
+    public static IReadOnlyList<DeviceProfile> DefaultDevices { get; } =
+    [
+        new() { DeviceId = "pump-1", Seed = 1 },
+        new() { DeviceId = "pump-2", Seed = 2, PressureSpikeEvery = 15 },
+        new() { DeviceId = "pump-3", Seed = 3, SequenceSwapEvery = 20 },
+        new() { DeviceId = "pump-4", Seed = 4, SilenceEvery = 25, SilenceDuration = TimeSpan.FromSeconds(7) },
+    ];
+
     private static async Task Main()
     {
-        // One healthy device and one for each kind of fault, so every alert type shows up within about 30 seconds.
-        DeviceProfile[] devices =
-        [
-            new() { DeviceId = "pump-1", Seed = 1 },
-            new() { DeviceId = "pump-2", Seed = 2, PressureSpikeEvery = 15 },
-            new() { DeviceId = "pump-3", Seed = 3, SequenceSwapEvery = 20 },
-            new() { DeviceId = "pump-4", Seed = 4, SilenceEvery = 25, SilenceDuration = TimeSpan.FromSeconds(7) },
-        ];
+        var devices = DefaultDevices;
 
         // Not disposed on purpose: the Ctrl+C handler below can still fire while the process is exiting.
         var shutdown = new CancellationTokenSource();
@@ -26,7 +30,7 @@ public static class Program
             shutdown.Cancel();
         };
 
-        Console.WriteLine($"Pump Telemetry Monitor: {devices.Length} devices running. Press Ctrl+C to stop.");
+        Console.WriteLine($"Pump Telemetry Monitor: {devices.Count} devices running. Press Ctrl+C to stop.");
 
         var stats = await RunAsync(devices, new ConsoleAlertSink(), TimeProvider.System, shutdown);
 
@@ -36,21 +40,38 @@ public static class Program
     }
 
     /// <summary>Runs the whole pipeline until <paramref name="shutdown"/> is cancelled, then drains it and returns the totals.</summary>
-    public static async Task<PipelineStats> RunAsync(
+    public static Task<PipelineStats> RunAsync(
         IReadOnlyList<DeviceProfile> devices,
         IAlertSink sink,
         TimeProvider timeProvider,
-        CancellationTokenSource shutdown)
+        CancellationTokenSource shutdown) =>
+        RunAsync(
+            devices.Select(device => new DeviceSimulator(device, timeProvider)).ToList(),
+            sink,
+            timeProvider,
+            shutdown);
+
+    /// <summary>
+    /// The same run, for a caller that builds the simulators itself so it can keep hold of them, and that
+    /// may want to watch the pipeline through an observer or choose the channel's capacity.
+    /// </summary>
+    public static async Task<PipelineStats> RunAsync(
+        IReadOnlyList<DeviceSimulator> simulators,
+        IAlertSink sink,
+        TimeProvider timeProvider,
+        CancellationTokenSource shutdown,
+        IPipelineObserver? observer = null,
+        int capacity = TelemetryPipeline.DefaultCapacity)
     {
         var detector = new AlertDetector(new AlertOptions(), timeProvider);
-        var pipeline = new TelemetryPipeline(detector, sink);
+        var pipeline = new TelemetryPipeline(detector, sink, capacity, observer);
         var watchdog = new SilenceWatchdog(TimeSpan.FromSeconds(1), timeProvider);
 
         // Start the consumer first so nothing waits in the channel longer than it has to.
         var consumer = pipeline.RunAsync();
 
-        var producers = devices
-            .Select(device => new DeviceSimulator(device, timeProvider).RunAsync(pipeline.Writer, shutdown.Token))
+        var producers = simulators
+            .Select(simulator => simulator.RunAsync(pipeline.Writer, shutdown.Token))
             .Append(watchdog.RunAsync(pipeline.Writer, shutdown.Token))
             .ToList();
 
@@ -66,16 +87,26 @@ public static class Program
             // first task to end as a signal to stop them all.
             await Task.WhenAny(producers.Append(consumer));
             shutdown.Cancel();
+            observer?.OnShutdownStep(ShutdownStep.CancelRequested);
 
-            // Rethrows a producer's failure, but only after every producer has stopped.
-            await Task.WhenAll(producers);
+            try
+            {
+                // Rethrows a producer's failure, but only after every producer has stopped.
+                await Task.WhenAll(producers);
+            }
+            finally
+            {
+                observer?.OnShutdownStep(ShutdownStep.ProducersStopped);
+            }
         }
         finally
         {
             pipeline.Writer.Complete();
+            observer?.OnShutdownStep(ShutdownStep.WriterCompleted);
 
             // Rethrows the consumer's failure, if that is what stopped the app.
             await consumer;
+            observer?.OnShutdownStep(ShutdownStep.ConsumerDrained);
         }
 
         return pipeline.Stats;
