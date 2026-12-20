@@ -13,8 +13,12 @@ public class TelemetryPipelineTests
 
     private readonly CollectingAlertSink _sink = new();
 
-    private TelemetryPipeline Pipeline(int capacity = TelemetryPipeline.DefaultCapacity, TimeProvider? clock = null, IAlertSink? sink = null) =>
-        new(new AlertDetector(new AlertOptions(), clock ?? TimeProvider.System), sink ?? _sink, capacity);
+    private TelemetryPipeline Pipeline(
+        int capacity = TelemetryPipeline.DefaultCapacity,
+        TimeProvider? clock = null,
+        IAlertSink? sink = null,
+        IPipelineObserver? observer = null) =>
+        new(new AlertDetector(new AlertOptions(), clock ?? TimeProvider.System), sink ?? _sink, capacity, observer);
 
     private static TelemetryMessage Reading(string deviceId, long sequence, double pressure = 50.0, long receivedTimestamp = 0) =>
         new TelemetryMessage.Reading(
@@ -23,6 +27,133 @@ public class TelemetryPipelineTests
 
     private static void Write(TelemetryPipeline pipeline, TelemetryMessage message) =>
         Assert.True(pipeline.Writer.TryWrite(message));
+
+    [Fact]
+    public async Task Observer_sees_each_message_with_its_alerts_and_the_device_state()
+    {
+        var observer = new CollectingObserver();
+        var pipeline = Pipeline(observer: observer);
+
+        Write(pipeline, Reading("pump-1", 1, pressure: 150.0));
+        Write(pipeline, Reading("pump-1", 2));
+        pipeline.Writer.Complete();
+        await pipeline.RunAsync().WaitAsync(Timeout);
+
+        Assert.Equal(2, observer.Handled.Count);
+        Assert.Equal(AlertType.PressureHigh, Assert.Single(observer.Handled[0].Alerts).Type);
+        Assert.Equal(
+            [new DeviceSnapshot("pump-1", 1, TimeSpan.Zero, SilenceAlerted: false)],
+            observer.Handled[0].Devices);
+        Assert.Empty(observer.Handled[1].Alerts);
+        Assert.Equal(2, Assert.Single(observer.Handled[1].Devices).HighestSequence);
+    }
+
+    [Fact]
+    public async Task Observer_sees_ticks()
+    {
+        var observer = new CollectingObserver();
+        var pipeline = Pipeline(observer: observer);
+
+        Write(pipeline, Reading("pump-1", 1));
+        Write(pipeline, new TelemetryMessage.Tick(Timestamp: 0));
+        pipeline.Writer.Complete();
+        await pipeline.RunAsync().WaitAsync(Timeout);
+
+        Assert.IsType<TelemetryMessage.Tick>(observer.Handled[1].Message);
+    }
+
+    [Fact]
+    public async Task Observer_sees_the_channel_depth_left_behind()
+    {
+        var observer = new CollectingObserver();
+        var pipeline = Pipeline(observer: observer);
+
+        Write(pipeline, Reading("pump-1", 1));
+        Write(pipeline, Reading("pump-1", 2));
+        Write(pipeline, Reading("pump-1", 3));
+        pipeline.Writer.Complete();
+        await pipeline.RunAsync().WaitAsync(Timeout);
+
+        Assert.Equal([2, 1, 0], observer.Handled.Select(h => h.ChannelDepth));
+    }
+
+    [Fact]
+    public async Task Consumer_waits_for_the_observer_before_reading_the_next_message()
+    {
+        var firstHandled = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var observer = new CollectingObserver
+        {
+            OnHandled = _ =>
+            {
+                firstHandled.TrySetResult();
+                return new ValueTask(release.Task);
+            },
+        };
+        var pipeline = Pipeline(observer: observer);
+        Write(pipeline, Reading("pump-1", 1));
+        Write(pipeline, Reading("pump-1", 2));
+
+        var consumer = pipeline.RunAsync();
+        await firstHandled.Task.WaitAsync(Timeout);
+        var handledWhileHeld = observer.Handled.Count;
+        release.SetResult();
+        pipeline.Writer.Complete();
+        await consumer.WaitAsync(Timeout);
+
+        Assert.Equal(1, handledWhileHeld);
+        Assert.Equal(2, observer.Handled.Count);
+    }
+
+    [Fact]
+    public async Task An_observer_that_throws_is_counted_as_a_failed_message_and_the_loop_carries_on()
+    {
+        var calls = 0;
+        var observer = new CollectingObserver
+        {
+            OnHandled = _ => ++calls == 1 ? throw new InvalidOperationException("observer failed") : ValueTask.CompletedTask,
+        };
+        var pipeline = Pipeline(observer: observer);
+
+        Write(pipeline, Reading("pump-1", 1));
+        Write(pipeline, Reading("pump-1", 2));
+        pipeline.Writer.Complete();
+        await pipeline.RunAsync().WaitAsync(Timeout);
+
+        Assert.Equal(1, pipeline.Stats.MessagesFailed);
+        Assert.Equal(2, pipeline.Stats.ReadingsProcessed);
+    }
+
+    [Fact]
+    public async Task Observer_is_told_about_each_dropped_reading()
+    {
+        var observer = new CollectingObserver();
+        var pipeline = Pipeline(capacity: 10, observer: observer);
+
+        for (var sequence = 1; sequence <= 25; sequence++)
+        {
+            Write(pipeline, Reading("pump-1", sequence));
+        }
+
+        pipeline.Writer.Complete();
+        await pipeline.RunAsync().WaitAsync(Timeout);
+
+        Assert.Equal(Enumerable.Range(1, 15).Select(n => (long)n), observer.Dropped.Select(r => r.SequenceNumber));
+    }
+
+    [Fact]
+    public async Task Dropped_ticks_are_not_reported()
+    {
+        var observer = new CollectingObserver();
+        var pipeline = Pipeline(capacity: 1, observer: observer);
+
+        Write(pipeline, new TelemetryMessage.Tick(Timestamp: 0));
+        Write(pipeline, Reading("pump-1", 1));
+        pipeline.Writer.Complete();
+        await pipeline.RunAsync().WaitAsync(Timeout);
+
+        Assert.Empty(observer.Dropped);
+    }
 
     [Fact]
     public async Task Parallel_producers_keep_each_devices_order_and_lose_nothing()
