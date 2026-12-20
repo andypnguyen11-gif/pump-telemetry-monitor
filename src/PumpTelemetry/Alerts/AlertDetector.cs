@@ -88,6 +88,19 @@ public sealed class AlertDetector(AlertOptions options, TimeProvider timeProvide
         return alerts;
     }
 
+    /// <summary>
+    /// A copy of the per-device state, with each device's quiet time measured up to <paramref name="asOfTimestamp"/>.
+    /// Like every other method here it is for the single consumer to call. It changes nothing.
+    /// </summary>
+    public IReadOnlyList<DeviceSnapshot> Snapshot(long asOfTimestamp) =>
+        _devices
+            .Select(entry => new DeviceSnapshot(
+                entry.Key,
+                entry.Value.HighestSequence,
+                timeProvider.GetElapsedTime(entry.Value.LastSeenTimestamp, asOfTimestamp),
+                entry.Value.SilenceAlerted))
+            .ToList();
+
     private sealed class DeviceState
     {
         public long HighestSequence { get; set; }
