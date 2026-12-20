@@ -1,6 +1,7 @@
 using System.Text;
 using PumpTelemetry.Alerts;
 using PumpTelemetry.Models;
+using PumpTelemetry.Pipeline;
 using PumpTelemetry.Simulation;
 
 namespace PumpTelemetry.Tests;
@@ -79,6 +80,52 @@ public class ProgramTests
             shutdown.Cancel();
             Console.SetError(originalError);
         }
+    }
+
+    [Fact]
+    public async Task Shutdown_steps_are_reported_in_order()
+    {
+        var (observer, _) = await RunOneSpikingDeviceUntilTheFirstAlert();
+
+        Assert.Equal(
+            [
+                ShutdownStep.CancelRequested,
+                ShutdownStep.ProducersStopped,
+                ShutdownStep.WriterCompleted,
+                ShutdownStep.ConsumerDrained,
+            ],
+            observer.Steps);
+    }
+
+    [Fact]
+    public async Task The_observer_reaches_the_pipeline()
+    {
+        var (observer, stats) = await RunOneSpikingDeviceUntilTheFirstAlert();
+
+        var ticks = observer.Handled.Count(h => h.Message is TelemetryMessage.Tick);
+        Assert.Equal(stats.ReadingsProcessed + ticks, observer.Handled.Count);
+    }
+
+    [Fact]
+    public void Default_devices_are_the_four_pumps()
+    {
+        Assert.Equal(["pump-1", "pump-2", "pump-3", "pump-4"], Program.DefaultDevices.Select(d => d.DeviceId));
+    }
+
+    private static async Task<(CollectingObserver Observer, PipelineStats Stats)> RunOneSpikingDeviceUntilTheFirstAlert()
+    {
+        var profile = new DeviceProfile { DeviceId = "pump-1", Seed = 1, PressureSpikeEvery = 1 };
+        IReadOnlyList<DeviceSimulator> simulators = [new DeviceSimulator(profile, TimeProvider.System)];
+        var sink = new SignallingSink();
+        var observer = new CollectingObserver();
+        using var shutdown = new CancellationTokenSource();
+
+        var run = Program.RunAsync(simulators, sink, TimeProvider.System, shutdown, observer);
+        await sink.FirstAlert.WaitAsync(Timeout);
+        shutdown.Cancel();
+        var stats = await run.WaitAsync(Timeout);
+
+        return (observer, stats);
     }
 
     private sealed class ThrowingSink(string message) : IAlertSink
