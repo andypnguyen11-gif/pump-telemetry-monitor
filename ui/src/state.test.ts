@@ -1,0 +1,238 @@
+import { describe, expect, it } from 'vitest'
+import type { AlertDto, DashboardEvent, MessageHandled, ServerState, StatsDto } from './events'
+import { ALERT_HISTORY, PRESSURE_HISTORY, initialState, reduce, type Action, type ScreenState } from './state'
+
+const serverState: ServerState = {
+  running: true,
+  devices: ['pump-1', 'pump-2', 'pump-3', 'pump-4'],
+  pressureThreshold: 100,
+  silenceTimeoutSeconds: 5,
+  capacity: 50,
+  consumerDelayMs: 0,
+}
+
+const zeroStats: StatsDto = { readingsProcessed: 0, alertsRaised: 0, readingsDropped: 0, messagesFailed: 0 }
+
+function alert(detail: string): AlertDto {
+  return { type: 'pressureHigh', deviceId: 'pump-1', timestamp: '2026-01-01T00:00:00+00:00', detail }
+}
+
+function reading(overrides: Partial<MessageHandled> & { pressure?: number; sequenceNumber?: number } = {}): MessageHandled {
+  const { pressure = 70, sequenceNumber = 1, ...rest } = overrides
+  return {
+    type: 'message-handled',
+    kind: 'reading',
+    reading: { deviceId: 'pump-1', timestamp: '2026-01-01T00:00:00+00:00', pressure, temperature: 40, sequenceNumber },
+    waitedMs: 2,
+    alerts: [],
+    devices: [{ deviceId: 'pump-1', highestSequence: sequenceNumber, quietSeconds: 0, silenceAlerted: false }],
+    channelDepth: 3,
+    stats: { ...zeroStats, readingsProcessed: sequenceNumber },
+    ...rest,
+  }
+}
+
+const loaded: ScreenState = reduce(initialState, { type: 'server-state', state: serverState })
+
+function deepFreeze<T>(value: T): T {
+  if (value !== null && typeof value === 'object') {
+    Object.values(value).forEach(deepFreeze)
+    Object.freeze(value)
+  }
+  return value
+}
+
+describe('reduce', () => {
+  it('loading server state fills in the settings and one empty pump per device', () => {
+    expect(loaded).toEqual({
+      connected: true,
+      running: true,
+      pressureThreshold: 100,
+      silenceTimeoutSeconds: 5,
+      capacity: 50,
+      consumerDelayMs: 0,
+      pumps: [
+        { deviceId: 'pump-1', pressures: [] },
+        { deviceId: 'pump-2', pressures: [] },
+        { deviceId: 'pump-3', pressures: [] },
+        { deviceId: 'pump-4', pressures: [] },
+      ],
+      channelDepth: 0,
+      handledCount: 0,
+      detector: [],
+      alerts: [],
+      stats: zeroStats,
+      shutdownSteps: [],
+    })
+  })
+
+  it('loading server state clears everything from the previous run', () => {
+    let state = reduce(loaded, reading({ alerts: [alert('a')] }))
+    state = reduce(state, { type: 'shutdown-step', step: 'cancelRequested' })
+    state = reduce(state, { type: 'run-stopped', stats: null, failure: 'it broke' })
+
+    expect(reduce(state, { type: 'server-state', state: serverState })).toEqual(loaded)
+  })
+
+  it('a reading updates its pump and appends its pressure', () => {
+    const event = reading({ pressure: 72.5, sequenceNumber: 4 })
+
+    const state = reduce(loaded, event)
+
+    expect(state.pumps[0]).toEqual({ deviceId: 'pump-1', lastReading: event.reading, pressures: [72.5] })
+    expect(state.pumps[1]).toEqual({ deviceId: 'pump-2', pressures: [] })
+    expect(state.channelDepth).toBe(3)
+    expect(state.detector).toEqual(event.devices)
+    expect(state.stats).toEqual(event.stats)
+    expect(state.lastHandled).toEqual({ kind: 'reading', deviceId: 'pump-1', waitedMs: 2 })
+    expect(state.handledCount).toBe(1)
+  })
+
+  it('a reading from a device that was not listed adds a pump', () => {
+    const event = reading()
+    event.reading!.deviceId = 'pump-9'
+
+    const state = reduce(loaded, event)
+
+    expect(state.pumps.map((p) => p.deviceId)).toEqual(['pump-1', 'pump-2', 'pump-3', 'pump-4', 'pump-9'])
+    expect(state.pumps[4].pressures).toEqual([70])
+  })
+
+  it('pressure history keeps the newest 30', () => {
+    let state = loaded
+    for (let pressure = 1; pressure <= PRESSURE_HISTORY + 1; pressure++) {
+      state = reduce(state, reading({ pressure }))
+    }
+
+    expect(state.pumps[0].pressures).toEqual(Array.from({ length: 30 }, (_, i) => i + 2))
+  })
+
+  it('alerts are newest first and capped at 100', () => {
+    let state = loaded
+    for (let n = 1; n <= ALERT_HISTORY + 1; n++) {
+      state = reduce(state, reading({ alerts: [alert(`alert ${n}`)] }))
+    }
+
+    expect(state.alerts).toHaveLength(100)
+    expect(state.alerts[0].detail).toBe('alert 101')
+    expect(state.alerts[99].detail).toBe('alert 2')
+  })
+
+  it('alerts from one message keep their order ahead of older alerts', () => {
+    let state = reduce(loaded, reading({ alerts: [alert('old')] }))
+    state = reduce(state, reading({ alerts: [alert('first'), alert('second')] }))
+
+    expect(state.alerts.map((a) => a.detail)).toEqual(['first', 'second', 'old'])
+  })
+
+  it('a tick updates the detector and depth but no pump', () => {
+    const tick: MessageHandled = {
+      type: 'message-handled',
+      kind: 'tick',
+      reading: null,
+      waitedMs: 1,
+      alerts: [],
+      devices: [{ deviceId: 'pump-4', highestSequence: 25, quietSeconds: 5.6, silenceAlerted: true }],
+      channelDepth: 7,
+      stats: zeroStats,
+    }
+
+    const state = reduce(loaded, tick)
+
+    expect(state.pumps).toEqual(loaded.pumps)
+    expect(state.detector).toEqual(tick.devices)
+    expect(state.channelDepth).toBe(7)
+    expect(state.lastHandled).toEqual({ kind: 'tick', waitedMs: 1 })
+  })
+
+  it('a dropped reading updates only the dropped total', () => {
+    const state = reduce(loaded, { type: 'reading-dropped', deviceId: 'pump-1', sequenceNumber: 9, droppedTotal: 4 })
+
+    expect(state).toEqual({ ...loaded, stats: { ...zeroStats, readingsDropped: 4 } })
+  })
+
+  it('a later handled message does not lower the dropped total', () => {
+    let state = reduce(loaded, { type: 'reading-dropped', deviceId: 'pump-1', sequenceNumber: 9, droppedTotal: 4 })
+    state = reduce(state, reading({ stats: { ...zeroStats, readingsProcessed: 1, readingsDropped: 3 } }))
+
+    expect(state.stats.readingsDropped).toBe(4)
+  })
+
+  it('a consumer delay change is recorded', () => {
+    expect(reduce(loaded, { type: 'consumer-delay-changed', milliseconds: 500 }).consumerDelayMs).toBe(500)
+  })
+
+  it('shutdown steps accumulate in order', () => {
+    let state = reduce(loaded, { type: 'shutdown-step', step: 'cancelRequested' })
+    state = reduce(state, { type: 'shutdown-step', step: 'producersStopped' })
+
+    expect(state.shutdownSteps).toEqual(['cancelRequested', 'producersStopped'])
+  })
+
+  it('run stopped records the final stats', () => {
+    const stats: StatsDto = { readingsProcessed: 352, alertsRaised: 12, readingsDropped: 0, messagesFailed: 0 }
+
+    const state = reduce(loaded, { type: 'run-stopped', stats, failure: null })
+
+    expect(state).toEqual({ ...loaded, running: false, stats })
+  })
+
+  it('run stopped with a failure keeps the last stats and records the failure', () => {
+    const before = reduce(loaded, reading({ sequenceNumber: 6 }))
+
+    const state = reduce(before, { type: 'run-stopped', stats: null, failure: 'it broke' })
+
+    expect(state).toEqual({ ...before, running: false, failure: 'it broke' })
+  })
+
+  it('run started resets the screen and marks it running', () => {
+    let state = reduce(loaded, reading({ alerts: [alert('a')] }))
+    state = reduce(state, { type: 'run-stopped', stats: null, failure: 'it broke' })
+
+    state = reduce(state, {
+      type: 'run-started',
+      devices: ['pump-1'],
+      pressureThreshold: 90,
+      silenceTimeoutSeconds: 3,
+      capacity: 10,
+      consumerDelayMs: 200,
+    })
+
+    expect(state).toEqual({
+      ...loaded,
+      pressureThreshold: 90,
+      silenceTimeoutSeconds: 3,
+      capacity: 10,
+      consumerDelayMs: 200,
+      pumps: [{ deviceId: 'pump-1', pressures: [] }],
+    })
+  })
+
+  it('disconnected only clears the connected flag', () => {
+    const before = reduce(loaded, reading())
+
+    expect(reduce(before, { type: 'disconnected' })).toEqual({ ...before, connected: false })
+  })
+
+  it('a fault request leaves the state as it was', () => {
+    expect(reduce(loaded, { type: 'fault-requested', deviceId: 'pump-1', fault: 'pressureSpike' })).toBe(loaded)
+  })
+
+  it('the input state is not mutated', () => {
+    const events: DashboardEvent[] = [
+      reading({ alerts: [alert('a')] }),
+      { type: 'reading-dropped', deviceId: 'pump-1', sequenceNumber: 1, droppedTotal: 1 },
+      { type: 'fault-requested', deviceId: 'pump-1', fault: 'silence' },
+      { type: 'consumer-delay-changed', milliseconds: 100 },
+      { type: 'shutdown-step', step: 'writerCompleted' },
+      { type: 'run-stopped', stats: zeroStats, failure: null },
+      { type: 'run-started', devices: ['pump-1'], pressureThreshold: 100, silenceTimeoutSeconds: 5, capacity: 50, consumerDelayMs: 0 },
+    ]
+    const actions: Action[] = [...events, { type: 'disconnected' }, { type: 'server-state', state: serverState }]
+    const frozen = deepFreeze(reduce(loaded, reading()))
+
+    for (const action of actions) {
+      expect(() => reduce(frozen, deepFreeze(action))).not.toThrow()
+    }
+  })
+})

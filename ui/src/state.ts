@@ -1,0 +1,145 @@
+import type {
+  AlertDto,
+  DashboardEvent,
+  DeviceDto,
+  MessageHandled,
+  ReadingDto,
+  ServerState,
+  ShutdownStep,
+  StatsDto,
+} from './events'
+
+export const PRESSURE_HISTORY = 30
+export const ALERT_HISTORY = 100
+
+export interface PumpState {
+  deviceId: string
+  lastReading?: ReadingDto
+  /** Oldest first, at most PRESSURE_HISTORY values. */
+  pressures: number[]
+}
+
+/** Everything the page draws. It is rebuilt from events, so the page holds no other copy of the app's state. */
+export interface ScreenState {
+  connected: boolean
+  running: boolean
+  pressureThreshold: number
+  silenceTimeoutSeconds: number
+  capacity: number
+  consumerDelayMs: number
+  pumps: PumpState[]
+  channelDepth: number
+  lastHandled?: { kind: 'reading' | 'tick'; deviceId?: string; waitedMs: number }
+  /** Goes up by one per handled message. Components use it to restart their animations. */
+  handledCount: number
+  detector: DeviceDto[]
+  /** Newest first, at most ALERT_HISTORY alerts. */
+  alerts: AlertDto[]
+  stats: StatsDto
+  shutdownSteps: ShutdownStep[]
+  failure?: string
+}
+
+export type Action = { type: 'server-state'; state: ServerState } | { type: 'disconnected' } | DashboardEvent
+
+const zeroStats: StatsDto = { readingsProcessed: 0, alertsRaised: 0, readingsDropped: 0, messagesFailed: 0 }
+
+export const initialState: ScreenState = {
+  connected: false,
+  running: false,
+  pressureThreshold: 0,
+  silenceTimeoutSeconds: 0,
+  capacity: 0,
+  consumerDelayMs: 0,
+  pumps: [],
+  channelDepth: 0,
+  handledCount: 0,
+  detector: [],
+  alerts: [],
+  stats: zeroStats,
+  shutdownSteps: [],
+}
+
+interface Settings {
+  devices: string[]
+  pressureThreshold: number
+  silenceTimeoutSeconds: number
+  capacity: number
+  consumerDelayMs: number
+}
+
+/** A screen with the given settings and nothing left over from an earlier run. */
+function freshScreen(connected: boolean, running: boolean, settings: Settings): ScreenState {
+  return {
+    ...initialState,
+    connected,
+    running,
+    pressureThreshold: settings.pressureThreshold,
+    silenceTimeoutSeconds: settings.silenceTimeoutSeconds,
+    capacity: settings.capacity,
+    consumerDelayMs: settings.consumerDelayMs,
+    pumps: settings.devices.map((deviceId) => ({ deviceId, pressures: [] })),
+  }
+}
+
+function withReading(pumps: PumpState[], reading: ReadingDto): PumpState[] {
+  const known = pumps.some((pump) => pump.deviceId === reading.deviceId)
+  const all = known ? pumps : [...pumps, { deviceId: reading.deviceId, pressures: [] }]
+
+  return all.map((pump) =>
+    pump.deviceId === reading.deviceId
+      ? {
+          deviceId: pump.deviceId,
+          lastReading: reading,
+          pressures: [...pump.pressures, reading.pressure].slice(-PRESSURE_HISTORY),
+        }
+      : pump,
+  )
+}
+
+function handled(state: ScreenState, event: MessageHandled): ScreenState {
+  return {
+    ...state,
+    channelDepth: event.channelDepth,
+    detector: event.devices,
+    // A drop is reported from a producer thread and can arrive before or after the handled message that
+    // already counts it, so the dropped total never goes down.
+    stats: { ...event.stats, readingsDropped: Math.max(event.stats.readingsDropped, state.stats.readingsDropped) },
+    lastHandled:
+      event.reading === null
+        ? { kind: event.kind, waitedMs: event.waitedMs }
+        : { kind: event.kind, deviceId: event.reading.deviceId, waitedMs: event.waitedMs },
+    handledCount: state.handledCount + 1,
+    alerts: [...event.alerts, ...state.alerts].slice(0, ALERT_HISTORY),
+    pumps: event.reading === null ? state.pumps : withReading(state.pumps, event.reading),
+  }
+}
+
+/** Folds one event into the screen state. Pure: it never changes the state it is given. */
+export function reduce(state: ScreenState, action: Action): ScreenState {
+  switch (action.type) {
+    case 'server-state':
+      return freshScreen(true, action.state.running, action.state)
+    case 'disconnected':
+      return { ...state, connected: false }
+    case 'run-started':
+      return freshScreen(state.connected, true, action)
+    case 'message-handled':
+      return handled(state, action)
+    case 'reading-dropped':
+      return { ...state, stats: { ...state.stats, readingsDropped: action.droppedTotal } }
+    case 'consumer-delay-changed':
+      return { ...state, consumerDelayMs: action.milliseconds }
+    case 'shutdown-step':
+      return { ...state, shutdownSteps: [...state.shutdownSteps, action.step] }
+    case 'run-stopped':
+      return {
+        ...state,
+        running: false,
+        stats: action.stats ?? state.stats,
+        ...(action.failure === null ? {} : { failure: action.failure }),
+      }
+    case 'fault-requested':
+      return state
+  }
+}
