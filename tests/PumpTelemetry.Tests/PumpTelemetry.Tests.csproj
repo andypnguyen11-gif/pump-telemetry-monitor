@@ -21,6 +21,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\PumpTelemetry\PumpTelemetry.csproj" />
+    <ProjectReference Include="..\..\src\PumpTelemetry.Dashboard\PumpTelemetry.Dashboard.csproj" />
   </ItemGroup>
 
 </Project>

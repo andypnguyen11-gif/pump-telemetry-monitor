@@ -1,0 +1,120 @@
+using System.Collections.Concurrent;
+using System.Text.Json;
+using System.Threading.Channels;
+using PumpTelemetry.Models;
+using PumpTelemetry.Pipeline;
+
+namespace PumpTelemetry.Dashboard;
+
+/// <summary>
+/// Watches the pipeline and sends what it sees to every connected browser as JSON.
+/// Unlike the core app, this class is called from several threads at once (the consumer, the producers,
+/// and web requests), so it keeps its clients in a concurrent collection.
+/// </summary>
+public sealed class EventBroadcaster(TimeProvider timeProvider) : IPipelineObserver
+{
+    public const int ClientCapacity = 500;
+
+    private readonly ConcurrentDictionary<Guid, Channel<string>> _clients = new();
+
+    private long _dropped;
+    private int _consumerDelayMilliseconds;
+
+    /// <summary>How long the consumer is held after each message. Zero means not at all.</summary>
+    public int ConsumerDelayMilliseconds
+    {
+        get => Volatile.Read(ref _consumerDelayMilliseconds);
+        set => Volatile.Write(ref _consumerDelayMilliseconds, value);
+    }
+
+    public Subscription Subscribe()
+    {
+        // The same idea as the pipeline's own channel: a browser tab that stops reading loses its oldest
+        // events, and the pipeline never waits for it.
+        var channel = Channel.CreateBounded<string>(new BoundedChannelOptions(ClientCapacity)
+        {
+            FullMode = BoundedChannelFullMode.DropOldest,
+            SingleReader = true,
+        });
+        var id = Guid.NewGuid();
+        _clients[id] = channel;
+
+        return new Subscription(channel.Reader, () => _clients.TryRemove(id, out _));
+    }
+
+    public void Publish(DashboardEvent dashboardEvent)
+    {
+        if (dashboardEvent is RunStarted)
+        {
+            Interlocked.Exchange(ref _dropped, 0);
+        }
+
+        // Serialized as its own type, not as DashboardEvent, so the properties of the specific event are written.
+        var json = JsonSerializer.Serialize(dashboardEvent, dashboardEvent.GetType(), DashboardJson.Options);
+        foreach (var client in _clients.Values)
+        {
+            client.Writer.TryWrite(json);
+        }
+    }
+
+    public ValueTask OnMessageHandledAsync(MessageHandled handled)
+    {
+        Publish(ToEvent(handled));
+
+        // The consumer awaits this, so waiting here is what makes it slow.
+        var delay = ConsumerDelayMilliseconds;
+        return delay > 0
+            ? new ValueTask(Task.Delay(TimeSpan.FromMilliseconds(delay), timeProvider))
+            : ValueTask.CompletedTask;
+    }
+
+    public void OnReadingDropped(TelemetryReading reading) =>
+        Publish(new ReadingDropped(reading.DeviceId, reading.SequenceNumber, Interlocked.Increment(ref _dropped)));
+
+    public void OnShutdownStep(ShutdownStep step) => Publish(new ShutdownStepEvent(step));
+
+    private MessageHandledEvent ToEvent(MessageHandled handled)
+    {
+        var (kind, reading, stamp) = handled.Message switch
+        {
+            TelemetryMessage.Reading r => ("reading", r.Value, r.ReceivedTimestamp),
+            TelemetryMessage.Tick t => ("tick", null, t.Timestamp),
+            _ => throw new InvalidOperationException($"Unknown message type {handled.Message.GetType().Name}"),
+        };
+
+        return new MessageHandledEvent(
+            kind,
+            reading is null
+                ? null
+                : new ReadingDto(
+                    reading.DeviceId,
+                    reading.Timestamp,
+                    reading.Pressure,
+                    reading.Temperature,
+                    reading.SequenceNumber),
+            // How long the message sat in the channel: from when it was written to now.
+            timeProvider.GetElapsedTime(stamp).TotalMilliseconds,
+            handled.Alerts.Select(a => new AlertDto(a.Type, a.DeviceId, a.Timestamp, a.Detail)).ToList(),
+            handled.Devices
+                .Select(d => new DeviceDto(d.DeviceId, d.HighestSequence, d.QuietFor.TotalSeconds, d.SilenceAlerted))
+                .ToList(),
+            handled.ChannelDepth,
+            StatsDto.From(handled.Stats));
+    }
+}
+
+/// <summary>One client's stream of events. Disposing it stops the events.</summary>
+public sealed class Subscription : IDisposable
+{
+    private readonly Action _unsubscribe;
+
+    internal Subscription(ChannelReader<string> reader, Action unsubscribe)
+    {
+        Reader = reader;
+        _unsubscribe = unsubscribe;
+    }
+
+    public ChannelReader<string> Reader { get; }
+
+    public void Dispose() => _unsubscribe();
+}

@@ -1,0 +1,65 @@
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using PumpTelemetry.Models;
+using PumpTelemetry.Pipeline;
+using PumpTelemetry.Simulation;
+
+namespace PumpTelemetry.Dashboard;
+
+/// <summary>Something that happened in the running app, as the browser receives it. Type tells the kinds apart.</summary>
+public abstract record DashboardEvent(string Type);
+
+public sealed record RunStarted(
+    IReadOnlyList<string> Devices,
+    double PressureThreshold,
+    double SilenceTimeoutSeconds,
+    int Capacity,
+    int ConsumerDelayMs) : DashboardEvent("run-started");
+
+/// <summary>Kind is "reading" or "tick". Reading is null for a tick.</summary>
+public sealed record MessageHandledEvent(
+    string Kind,
+    ReadingDto? Reading,
+    double WaitedMs,
+    IReadOnlyList<AlertDto> Alerts,
+    IReadOnlyList<DeviceDto> Devices,
+    int ChannelDepth,
+    StatsDto Stats) : DashboardEvent("message-handled");
+
+public sealed record ReadingDropped(string DeviceId, long SequenceNumber, long DroppedTotal)
+    : DashboardEvent("reading-dropped");
+
+public sealed record FaultRequested(string DeviceId, DeviceFault Fault) : DashboardEvent("fault-requested");
+
+public sealed record ConsumerDelayChanged(int Milliseconds) : DashboardEvent("consumer-delay-changed");
+
+public sealed record ShutdownStepEvent(ShutdownStep Step) : DashboardEvent("shutdown-step");
+
+/// <summary>Stats is null when the run failed. Failure is null when it stopped cleanly.</summary>
+public sealed record RunStopped(StatsDto? Stats, string? Failure) : DashboardEvent("run-stopped");
+
+public sealed record ReadingDto(
+    string DeviceId,
+    DateTimeOffset Timestamp,
+    double Pressure,
+    double Temperature,
+    long SequenceNumber);
+
+public sealed record AlertDto(AlertType Type, string DeviceId, DateTimeOffset Timestamp, string Detail);
+
+public sealed record DeviceDto(string DeviceId, long HighestSequence, double QuietSeconds, bool SilenceAlerted);
+
+public sealed record StatsDto(long ReadingsProcessed, long AlertsRaised, long ReadingsDropped, long MessagesFailed)
+{
+    public static StatsDto From(PipelineStats stats) =>
+        new(stats.ReadingsProcessed, stats.AlertsRaised, stats.ReadingsDropped, stats.MessagesFailed);
+}
+
+public static class DashboardJson
+{
+    /// <summary>camelCase property names, and enums as camelCase strings, which is what the browser code expects.</summary>
+    public static JsonSerializerOptions Options { get; } = new(JsonSerializerDefaults.Web)
+    {
+        Converters = { new JsonStringEnumConverter(JsonNamingPolicy.CamelCase) },
+    };
+}

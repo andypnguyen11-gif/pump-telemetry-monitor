@@ -1,5 +1,6 @@
 <Solution>
   <Folder Name="/src/">
+    <Project Path="src/PumpTelemetry.Dashboard/PumpTelemetry.Dashboard.csproj" />
     <Project Path="src/PumpTelemetry/PumpTelemetry.csproj" />
   </Folder>
   <Folder Name="/tests/">
