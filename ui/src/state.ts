@@ -115,6 +115,14 @@ function handled(state: ScreenState, event: MessageHandled): ScreenState {
   }
 }
 
+/**
+ * Whether the channel has no room left. The depth is counted just after the consumer has taken a message
+ * out, so a channel that is full for the producers reports one less than its capacity.
+ */
+export function isChannelFull(depth: number, capacity: number): boolean {
+  return depth > 0 && depth >= capacity - 1
+}
+
 /** Folds one event into the screen state. Pure: it never changes the state it is given. */
 export function reduce(state: ScreenState, action: Action): ScreenState {
   switch (action.type) {

@@ -1,6 +1,14 @@
 import { describe, expect, it } from 'vitest'
 import type { AlertDto, DashboardEvent, MessageHandled, ServerState, StatsDto } from './events'
-import { ALERT_HISTORY, PRESSURE_HISTORY, initialState, reduce, type Action, type ScreenState } from './state'
+import {
+  ALERT_HISTORY,
+  PRESSURE_HISTORY,
+  initialState,
+  isChannelFull,
+  reduce,
+  type Action,
+  type ScreenState,
+} from './state'
 
 const serverState: ServerState = {
   running: true,
@@ -234,5 +242,19 @@ describe('reduce', () => {
     for (const action of actions) {
       expect(() => reduce(frozen, deepFreeze(action))).not.toThrow()
     }
+  })
+})
+
+describe('isChannelFull', () => {
+  // The depth is counted just after the consumer has taken a message, so a full channel reports one less than its capacity.
+  it.each([
+    [49, 50, true],
+    [50, 50, true],
+    [48, 50, false],
+    [0, 50, false],
+    [0, 1, false],
+    [0, 0, false],
+  ])('depth %i of capacity %i is full: %s', (depth, capacity, expected) => {
+    expect(isChannelFull(depth, capacity)).toBe(expected)
   })
 })

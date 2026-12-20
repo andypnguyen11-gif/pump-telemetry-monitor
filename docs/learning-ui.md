@@ -45,8 +45,9 @@ Every box has a "?" button. It opens a short note on what the component does, wh
 | Press **Spike** on a pump | One `PressureHigh` alert for that pump, and a red dot on its pressure line. Every reading above 100 alerts. There is no cooldown. |
 | Press **Swap sequence** on a pump | The pump sends its next two readings in the wrong order. The detector's highest sequence jumps ahead, then the late reading raises one `OutOfOrder` alert. The highest sequence does not move back. |
 | Press **Go silent** on a pump | Its quiet time climbs. Just after it passes 5.0 s, the next tick raises one `DeviceSilent` alert and the flag turns on. The flag clears when the pump sends again. |
-| Move **Delay per message** to 500 ms | The channel fills to 50 of 50, the dropped count climbs, and "waited" grows to several seconds. The pumps keep writing at full speed. That is `DropOldest`. |
-| Slow the consumer, then press **Go silent** | The silence alert still reports about 5 seconds, not 5 seconds plus the backlog. Quiet time is measured between the stamps on the messages, not from when the consumer got to them. |
+| Move **Delay per message** to 500 ms | The channel fills, the dropped count climbs, and "waited" grows to several seconds. The pumps keep writing at full speed. That is `DropOldest`. A full channel usually reads 49 of 50, because the count is taken just after the consumer removed a message. |
+| Leave the consumer slowed for a minute | `DeviceSilent` alerts start to appear for pumps that never went silent. Waiting in the channel does not distort the silence check, because quiet time is measured between the stamps on the messages. Dropping does: a dropped reading looks like silence, and a dropped tick delays the check. This is the real cost of `DropOldest` under sustained overload. |
+| Press a fault button while the consumer is slowed | Often nothing shows. The reading that carried the fault was dropped before the consumer reached it. |
 | Put the delay back to 0 | The channel drains and the pump cards catch up. |
 | Press **Stop** | The four shutdown steps light up in order and the final totals stay on screen. Stopping also resets the delay to 0, so the drain is quick. |
 | Press **Start** | A fresh run with cleared alerts and totals. |
@@ -86,7 +87,7 @@ The app needed a few additions so something outside it could watch and poke it. 
 
 ```bash
 dotnet test              # 90 tests: the app, the hooks, the broadcaster, the session
-cd ui && npm test        # 35 tests: the screen state reducer and the explanation text
+cd ui && npm test        # 41 tests: the screen state reducer and the explanation text
 ```
 
 None of the C# tests waits in real time. The HTTP endpoints have no tests of their own: they are thin wrappers over `MonitorSession`, which does.
