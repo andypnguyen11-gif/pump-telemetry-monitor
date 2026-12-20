@@ -1,0 +1,92 @@
+# Learning UI
+
+A browser page that shows Pump Telemetry Monitor running, so you can watch the pipeline work and see why it is built the way it is. It runs the same code as the console app: the same simulators, channel, consumer, detector, and shutdown order.
+
+This lives on the local branch `learning-ui`. It is a study branch and is not meant to be merged. On this branch only, the project rule "no UI" is set aside on purpose.
+
+## Run it
+
+You need the .NET 10 SDK and Node.js.
+
+```bash
+# terminal 1: the pipeline, with a local web endpoint on http://localhost:5180
+dotnet run --project src/PumpTelemetry.Dashboard
+
+# terminal 2: the page
+cd ui
+npm install      # first time only
+npm run dev      # then open http://localhost:5173
+```
+
+Press Ctrl+C in each terminal to stop. The first terminal prints the same alert lines the console app prints.
+
+The console app is unchanged and still runs by itself: `dotnet run --project src/PumpTelemetry`.
+
+## What is on the page
+
+Data moves left to right.
+
+| Box | What it shows |
+|---|---|
+| Producers | Four pumps and the silence watchdog. Each pump card has its last pressure, its sequence number, and a line of its last 30 pressures with the alert threshold drawn across it. |
+| Channel | How many messages are waiting, out of a capacity of 50, and how many readings have been dropped. |
+| Consumer | The message it handled last, how long that message waited in the channel, and a slider that slows it down. |
+| Detector state | What the detector knows about each device: highest sequence number seen, how long it has been quiet, and whether a silence alert is out. |
+| Alerts | The newest alerts first, the same text the console prints. |
+| Totals | Readings processed, alerts raised, readings dropped, messages failed. |
+| Shutdown order | The four steps of stopping, lit as they happen, with Stop and Start. |
+
+Every box has a "?" button. It opens a short note on what the component does, why it is built that way, something to try, and which source file to read.
+
+## Things to try
+
+| Do this | Watch for |
+|---|---|
+| Press **Spike** on a pump | One `PressureHigh` alert for that pump, and a red dot on its pressure line. Every reading above 100 alerts. There is no cooldown. |
+| Press **Swap sequence** on a pump | The pump sends its next two readings in the wrong order. The detector's highest sequence jumps ahead, then the late reading raises one `OutOfOrder` alert. The highest sequence does not move back. |
+| Press **Go silent** on a pump | Its quiet time climbs. Just after it passes 5.0 s, the next tick raises one `DeviceSilent` alert and the flag turns on. The flag clears when the pump sends again. |
+| Move **Delay per message** to 500 ms | The channel fills to 50 of 50, the dropped count climbs, and "waited" grows to several seconds. The pumps keep writing at full speed. That is `DropOldest`. |
+| Slow the consumer, then press **Go silent** | The silence alert still reports about 5 seconds, not 5 seconds plus the backlog. Quiet time is measured between the stamps on the messages, not from when the consumer got to them. |
+| Put the delay back to 0 | The channel drains and the pump cards catch up. |
+| Press **Stop** | The four shutdown steps light up in order and the final totals stay on screen. Stopping also resets the delay to 0, so the drain is quick. |
+| Press **Start** | A fresh run with cleared alerts and totals. |
+| Stop the host with Ctrl+C, then start it again | A "Not connected" banner appears, then the page recovers without a reload. |
+
+One thing to know: the pump cards show the last reading the consumer **handled**, not the last one the pump wrote. With the consumer slowed, the cards lag behind the pumps by the "waited" time.
+
+## How it connects to the app
+
+```text
+Browser (ui/)  <── Server-Sent Events: /api/events ──  PumpTelemetry.Dashboard
+               ─── POST: controls ──────────────────▶          │ references
+                                                               ▼
+                                                        PumpTelemetry (the app)
+```
+
+`src/PumpTelemetry.Dashboard` is a small ASP.NET Core project with three parts:
+
+- `MonitorSession` starts and stops a run by calling the app's own `Program.RunAsync`.
+- `EventBroadcaster` watches the pipeline and sends each thing it sees to the browser as JSON.
+- `DashboardHost` is `Main` plus the HTTP endpoints.
+
+The page keeps no state of its own. `ui/src/state.ts` is a pure function that folds each event into what the screen shows.
+
+## Hooks added to the app
+
+The app needed a few additions so something outside it could watch and poke it. Each is optional, and the console app behaves the same with or without them.
+
+| Addition | Where | Why |
+|---|---|---|
+| `IPipelineObserver` | `Pipeline/` | Tells a watcher about each handled message, each dropped reading, and each shutdown step. The consumer awaits it, so a watcher that waits slows the consumer. That is how the delay slider works. |
+| `AlertDetector.Snapshot` | `Alerts/` | A copy of the per-device state. Only the consumer calls it, so the detector's state still has one owner. |
+| `DeviceSimulator.RequestFault` | `Simulation/` | Asks a pump for one spike, swap, or silence. Requests come from another thread, so the pending flags use `Interlocked`. This is a second piece of shared state next to the dropped readings counter. |
+| A second `Program.RunAsync` overload | `Program.cs` | Accepts simulators the caller built, an observer, and a channel capacity. The shutdown order itself did not change. |
+
+## Tests
+
+```bash
+dotnet test              # 90 tests: the app, the hooks, the broadcaster, the session
+cd ui && npm test        # 35 tests: the screen state reducer and the explanation text
+```
+
+None of the C# tests waits in real time. The HTTP endpoints have no tests of their own: they are thin wrappers over `MonitorSession`, which does.
