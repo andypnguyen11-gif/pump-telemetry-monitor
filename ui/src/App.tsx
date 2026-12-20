@@ -1,3 +1,101 @@
+import { useEffect, useReducer, useState } from 'react'
+import { connect } from './api'
+import { AlertFeed } from './components/AlertFeed'
+import { ChannelView } from './components/ChannelView'
+import { ConsumerView } from './components/ConsumerView'
+import { DetectorTable } from './components/DetectorTable'
+import { ExplainPanel } from './components/ExplainPanel'
+import { Panel } from './components/Panel'
+import { PumpCard } from './components/PumpCard'
+import { ShutdownTimeline } from './components/ShutdownTimeline'
+import { StatsBar } from './components/StatsBar'
+import type { ComponentKey } from './explanations'
+import { initialState, reduce } from './state'
+
+/** An arrow between two stages. The dot runs along it once for each message the consumer handles. */
+function Flow({ pulse }: { pulse: number }) {
+  return (
+    <div className="flow" aria-hidden="true">
+      {pulse > 0 && <span key={pulse} className="flow-dot" />}
+    </div>
+  )
+}
+
 export default function App() {
-  return <h1>Pump Telemetry Monitor</h1>
+  const [state, dispatch] = useReducer(reduce, initialState)
+  const [explaining, setExplaining] = useState<ComponentKey | null>(null)
+
+  useEffect(() => connect(dispatch), [])
+
+  return (
+    <div className={explaining === null ? 'page' : 'page explaining'}>
+      <header className="page-header">
+        <h1>Pump Telemetry Monitor</h1>
+        <p className="muted">
+          A live view of the real pipeline. Data moves left to right. Press “?” on any box to read what it does and why.
+        </p>
+      </header>
+
+      {!state.connected && (
+        <p className="banner" role="status">
+          Not connected. Start the host with: <code>dotnet run --project src/PumpTelemetry.Dashboard</code>
+        </p>
+      )}
+
+      <main className="pipeline">
+        <Panel title="Producers" explainKey="pumps" onExplain={setExplaining} className="producers">
+          {state.pumps.map((pump) => (
+            <PumpCard key={pump.deviceId} pump={pump} pressureThreshold={state.pressureThreshold} running={state.running} />
+          ))}
+          <article className="pump-card tick-card">
+            <div className="pump-head">
+              <h3>Silence watchdog</h3>
+              <button type="button" className="explain-button" onClick={() => setExplaining('ticks')}>
+                ? <span className="visually-hidden">Explain the silence watchdog</span>
+              </button>
+            </div>
+            <p className="muted">Writes one tick a second. Each tick makes the detector check for quiet devices.</p>
+          </article>
+        </Panel>
+
+        <Flow pulse={state.handledCount} />
+
+        <div className="middle">
+          <Panel title="Channel" explainKey="channel" onExplain={setExplaining}>
+            <ChannelView depth={state.channelDepth} capacity={state.capacity} dropped={state.stats.readingsDropped} />
+          </Panel>
+          <Panel title="Consumer" explainKey="consumer" onExplain={setExplaining}>
+            <ConsumerView lastHandled={state.lastHandled} consumerDelayMs={state.consumerDelayMs} />
+          </Panel>
+        </div>
+
+        <Flow pulse={state.handledCount} />
+
+        <div className="right">
+          <Panel title="Detector state" explainKey="detector" onExplain={setExplaining}>
+            <DetectorTable devices={state.detector} silenceTimeoutSeconds={state.silenceTimeoutSeconds} />
+          </Panel>
+          <Panel title="Alerts" explainKey="alerts" onExplain={setExplaining} className="alerts-panel">
+            <AlertFeed alerts={state.alerts} />
+          </Panel>
+        </div>
+      </main>
+
+      <div className="bottom">
+        <Panel title="Totals" explainKey="stats" onExplain={setExplaining}>
+          <StatsBar stats={state.stats} />
+        </Panel>
+        <Panel title="Shutdown order" explainKey="shutdown" onExplain={setExplaining}>
+          <ShutdownTimeline
+            running={state.running}
+            connected={state.connected}
+            done={state.shutdownSteps}
+            failure={state.failure}
+          />
+        </Panel>
+      </div>
+
+      {explaining !== null && <ExplainPanel explainKey={explaining} onClose={() => setExplaining(null)} />}
+    </div>
+  )
 }

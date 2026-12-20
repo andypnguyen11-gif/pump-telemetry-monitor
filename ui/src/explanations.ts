@@ -1,0 +1,112 @@
+export type ComponentKey = 'pumps' | 'ticks' | 'channel' | 'consumer' | 'detector' | 'alerts' | 'stats' | 'shutdown'
+
+export interface Explanation {
+  title: string
+  what: string
+  why: string
+  tryIt: string
+  /** Path from the repository root to the file to read. */
+  source: string
+}
+
+export const explanations: Record<ComponentKey, Explanation> = {
+  pumps: {
+    title: 'Device simulators',
+    what:
+      'Each pump is one task that builds a reading (pressure, temperature, sequence number), writes it to the channel, then waits 100 to 500 ms. ' +
+      'A reading is stamped with the time the app received it, at the moment it is written.',
+    why:
+      'Each pump owns its own seeded random generator, because Random is not thread safe and a seed makes a run repeatable. ' +
+      'The logic lives in NextReading and NextDelay, which never wait, so tests can call them directly.',
+    tryIt:
+      'Press Spike, Swap sequence, or Go silent on a pump, then follow that pump through the detector table to the alert feed. ' +
+      'The cards show the last reading the consumer handled, so they lag when you slow the consumer.',
+    source: 'src/PumpTelemetry/Simulation/DeviceSimulator.cs',
+  },
+  ticks: {
+    title: 'Silence watchdog',
+    what:
+      'A timer writes a tick message to the channel once a second. ' +
+      'When the consumer handles a tick, it asks the detector which devices have been quiet for too long.',
+    why:
+      'A device that has stopped sending cannot report its own silence, so something else has to ask. ' +
+      'Sending the question through the channel means the check runs on the consumer like every other message, and the detector needs no lock.',
+    tryIt:
+      'Press Go silent on a pump and watch its quiet time in the detector table. ' +
+      'The alert appears on the first tick after the quiet time passes 5 seconds.',
+    source: 'src/PumpTelemetry/Pipeline/SilenceWatchdog.cs',
+  },
+  channel: {
+    title: 'Bounded channel',
+    what:
+      'One in-memory queue sits between everything that produces messages and the single consumer that reads them. ' +
+      'Here it holds 50 messages so you can fill it. The console app uses 1,000.',
+    why:
+      'It is bounded so memory stays capped, and it uses DropOldest so a write never waits: when it is full, the oldest message is thrown away to make room. ' +
+      'Producers are never stalled by a slow consumer, and the cost is that readings can be lost, so every drop is counted.',
+    tryIt:
+      'Move the consumer delay to 500 ms. The bar fills to 50 of 50 and the dropped count starts to climb, while the pumps keep writing at full speed.',
+    source: 'src/PumpTelemetry/Pipeline/TelemetryPipeline.cs',
+  },
+  consumer: {
+    title: 'Single consumer',
+    what:
+      'One loop reads the channel, one message at a time, in arrival order. ' +
+      'It passes a reading or a tick to the detector and writes any alerts that come back.',
+    why:
+      'Because only this loop touches the detector, the detector needs no locks and each device’s readings are handled in order. ' +
+      'A message that fails is counted and the loop carries on, so one bad message cannot stop the app.',
+    tryIt:
+      'Raise the delay and watch "waited" grow: that is how long each message sat in the channel. ' +
+      'Silence alerts stay correct anyway, because quiet time is measured between the stamps on the messages, not from when the consumer got to them.',
+    source: 'src/PumpTelemetry/Pipeline/TelemetryPipeline.cs',
+  },
+  detector: {
+    title: 'Alert detector',
+    what:
+      'A plain synchronous class that keeps three facts per device: the highest sequence number seen, when the last reading was received, and whether a silence alert is already out. ' +
+      'This table is a copy of that state, taken by the consumer after each message.',
+    why:
+      'Pressure alerts on every reading above 100. Out of order alerts when a sequence number is at or below the highest seen, and the highest never moves backwards. ' +
+      'Silence alerts once per outage, and the flag clears when the device sends again.',
+    tryIt:
+      'Press Swap sequence and watch the highest sequence jump ahead and then hold while the late reading alerts. ' +
+      'Press Go silent and watch the quiet time pass 5.0 s, the flag turn on, and then clear.',
+    source: 'src/PumpTelemetry/Alerts/AlertDetector.cs',
+  },
+  alerts: {
+    title: 'Alert sink',
+    what:
+      'Each alert the detector returns is written to a sink, one at a time. ' +
+      'In the console app the sink prints a line. Here the same alerts are also sent to this page.',
+    why:
+      'The sink is an interface so tests can collect alerts instead of printing them. ' +
+      'Alerts are written one by one, so an alert that cannot be written does not take the others from the same message with it.',
+    tryIt:
+      'Trigger each fault and compare the alert text here with the lines in the terminal where the dashboard host is running. They are the same alerts.',
+    source: 'src/PumpTelemetry/Alerts/ConsoleAlertSink.cs',
+  },
+  stats: {
+    title: 'Pipeline totals',
+    what:
+      'Four running totals: readings processed, alerts raised, readings dropped, and messages that failed. ' +
+      'The console app prints them when it stops.',
+    why:
+      'Three of them are only written by the consumer, so they are plain numbers. ' +
+      'The dropped count is updated on whichever producer thread caused the drop, so it is the one counter that uses Interlocked.',
+    tryIt:
+      'Slow the consumer until readings drop, then stop the run. Processed plus dropped accounts for every reading the pumps wrote.',
+    source: 'src/PumpTelemetry/Pipeline/PipelineStats.cs',
+  },
+  shutdown: {
+    title: 'Shutdown order',
+    what:
+      'Stopping happens in a fixed order: cancel the token, wait for every pump and the watchdog to stop, complete the channel writer, then let the consumer read what is left.',
+    why:
+      'Completing the writer before the producers have stopped would make a late write throw. ' +
+      'The consumer takes no cancellation token on its read, so readings still in the channel are handled instead of thrown away.',
+    tryIt:
+      'Press Stop and watch the four steps light up in order. The totals that remain are the final ones. Press Start for a fresh run.',
+    source: 'src/PumpTelemetry/Program.cs',
+  },
+}
