@@ -19,12 +19,20 @@ public sealed class EventBroadcaster(TimeProvider timeProvider) : IPipelineObser
 
     private long _dropped;
     private int _consumerDelayMilliseconds;
+    private CancellationTokenSource _delayChanged = new();
 
-    /// <summary>How long the consumer is held after each message. Zero means not at all.</summary>
+    /// <summary>
+    /// How long the consumer is held after each message. Zero means not at all. Setting it also releases
+    /// a message that is being held right now, so a change (or a stop) takes effect straight away.
+    /// </summary>
     public int ConsumerDelayMilliseconds
     {
         get => Volatile.Read(ref _consumerDelayMilliseconds);
-        set => Volatile.Write(ref _consumerDelayMilliseconds, value);
+        set
+        {
+            Volatile.Write(ref _consumerDelayMilliseconds, value);
+            Interlocked.Exchange(ref _delayChanged, new CancellationTokenSource()).Cancel();
+        }
     }
 
     public Subscription Subscribe()
@@ -61,11 +69,23 @@ public sealed class EventBroadcaster(TimeProvider timeProvider) : IPipelineObser
     {
         Publish(ToEvent(handled));
 
-        // The consumer awaits this, so waiting here is what makes it slow.
+        // The consumer awaits this, so waiting here is what makes it slow. The token is read before the
+        // delay: if the delay changes in between, the token read here is the one that gets cancelled.
+        var delayChanged = Volatile.Read(ref _delayChanged).Token;
         var delay = ConsumerDelayMilliseconds;
-        return delay > 0
-            ? new ValueTask(Task.Delay(TimeSpan.FromMilliseconds(delay), timeProvider))
-            : ValueTask.CompletedTask;
+        return delay > 0 ? new ValueTask(HoldAsync(delay, delayChanged)) : ValueTask.CompletedTask;
+    }
+
+    private async Task HoldAsync(int milliseconds, CancellationToken delayChanged)
+    {
+        try
+        {
+            await Task.Delay(TimeSpan.FromMilliseconds(milliseconds), timeProvider, delayChanged);
+        }
+        catch (OperationCanceledException)
+        {
+            // The delay was changed while this message was held, so let the consumer carry on.
+        }
     }
 
     public void OnReadingDropped(TelemetryReading reading) =>

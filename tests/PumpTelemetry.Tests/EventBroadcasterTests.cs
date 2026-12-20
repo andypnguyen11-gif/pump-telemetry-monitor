@@ -162,6 +162,19 @@ public class EventBroadcasterTests
     }
 
     [Fact]
+    public async Task Changing_the_delay_releases_a_callback_that_is_being_held()
+    {
+        _broadcaster.ConsumerDelayMilliseconds = 2000;
+        var held = _broadcaster.OnMessageHandledAsync(HandledTick()).AsTask();
+        var completedBeforeTheChange = held.IsCompleted;
+
+        _broadcaster.ConsumerDelayMilliseconds = 0;
+        await held.WaitAsync(Timeout);
+
+        Assert.False(completedBeforeTheChange);
+    }
+
+    [Fact]
     public void No_delay_completes_straight_away()
     {
         Assert.True(_broadcaster.OnMessageHandledAsync(HandledTick()).IsCompletedSuccessfully);
