@@ -293,6 +293,57 @@ public class AlertDetectorTests
     }
 
     // German writes a decimal comma, so it shows up any number that is formatted with the current culture.
+    [Fact]
+    public void Snapshot_is_empty_before_any_reading()
+    {
+        Assert.Empty(_detector.Snapshot(_clock.GetTimestamp()));
+    }
+
+    [Fact]
+    public void Snapshot_reports_each_devices_highest_sequence_and_quiet_time()
+    {
+        Process(Reading("pump-1", 5));
+        _clock.Advance(TimeSpan.FromSeconds(2));
+        Process(Reading("pump-2", 9));
+        _clock.Advance(TimeSpan.FromSeconds(1));
+
+        var snapshot = _detector.Snapshot(_clock.GetTimestamp());
+
+        Assert.Equal(
+            [
+                new DeviceSnapshot("pump-1", 5, TimeSpan.FromSeconds(3), SilenceAlerted: false),
+                new DeviceSnapshot("pump-2", 9, TimeSpan.FromSeconds(1), SilenceAlerted: false),
+            ],
+            snapshot);
+    }
+
+    [Fact]
+    public void Snapshot_keeps_the_highest_sequence_after_a_late_reading()
+    {
+        Process(Reading("pump-1", 5));
+        Process(Reading("pump-1", 3));
+
+        Assert.Equal(5, Assert.Single(_detector.Snapshot(_clock.GetTimestamp())).HighestSequence);
+    }
+
+    [Fact]
+    public void Snapshot_shows_the_silence_flag_after_the_alert_and_clears_it_on_the_next_reading()
+    {
+        Process(Reading("pump-1", 1));
+        _clock.Advance(TimeSpan.FromSeconds(6));
+        CheckSilence();
+
+        Assert.Equal(
+            new DeviceSnapshot("pump-1", 1, TimeSpan.FromSeconds(6), SilenceAlerted: true),
+            Assert.Single(_detector.Snapshot(_clock.GetTimestamp())));
+
+        Process(Reading("pump-1", 2));
+
+        Assert.Equal(
+            new DeviceSnapshot("pump-1", 2, TimeSpan.Zero, SilenceAlerted: false),
+            Assert.Single(_detector.Snapshot(_clock.GetTimestamp())));
+    }
+
     private static IReadOnlyList<Alert> WithCulture(string name, Func<IReadOnlyList<Alert>> act)
     {
         var original = CultureInfo.CurrentCulture;
