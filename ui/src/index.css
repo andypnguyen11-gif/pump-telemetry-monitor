@@ -441,6 +441,12 @@ button:disabled {
   white-space: nowrap;
 }
 
+.alert-feed li.alert-severe {
+  padding-left: 4px;
+  border-left: 4px solid var(--critical);
+  background: color-mix(in srgb, var(--critical) 18%, transparent);
+}
+
 .alert-device {
   font-weight: 600;
 }

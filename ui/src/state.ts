@@ -11,6 +11,13 @@ import type {
 
 export const PRESSURE_HISTORY = 30
 export const ALERT_HISTORY = 100
+/** A pressure alert at or above this many psi is drawn in red. */
+export const SEVERE_PRESSURE = 130
+
+/** An alert as the screen keeps it. A pressure alert also carries the pressure of the reading that raised it. */
+export interface ScreenAlert extends AlertDto {
+  pressure?: number
+}
 
 export interface PumpState {
   deviceId: string
@@ -34,7 +41,7 @@ export interface ScreenState {
   handledCount: number
   detector: DeviceDto[]
   /** Newest first, at most ALERT_HISTORY alerts. */
-  alerts: AlertDto[]
+  alerts: ScreenAlert[]
   stats: StatsDto
   shutdownSteps: ShutdownStep[]
   failure?: string
@@ -110,9 +117,21 @@ function handled(state: ScreenState, event: MessageHandled): ScreenState {
         ? { kind: event.kind, waitedMs: event.waitedMs }
         : { kind: event.kind, deviceId: event.reading.deviceId, waitedMs: event.waitedMs },
     handledCount: state.handledCount + 1,
-    alerts: [...event.alerts, ...state.alerts].slice(0, ALERT_HISTORY),
+    alerts: [...event.alerts.map((alert) => withPressure(alert, event.reading)), ...state.alerts].slice(
+      0,
+      ALERT_HISTORY,
+    ),
     pumps: event.reading === null ? state.pumps : withReading(state.pumps, event.reading),
   }
+}
+
+function withPressure(alert: AlertDto, reading: ReadingDto | null): ScreenAlert {
+  return alert.type === 'pressureHigh' && reading !== null ? { ...alert, pressure: reading.pressure } : alert
+}
+
+/** Whether an alert is a pressure alert at or above SEVERE_PRESSURE. Alerts of other types carry no pressure. */
+export function isSeverePressure(alert: ScreenAlert): boolean {
+  return alert.pressure !== undefined && alert.pressure >= SEVERE_PRESSURE
 }
 
 /**
