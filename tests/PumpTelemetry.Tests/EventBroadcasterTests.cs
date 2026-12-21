@@ -179,4 +179,53 @@ public class EventBroadcasterTests
     {
         Assert.True(_broadcaster.OnMessageHandledAsync(HandledTick()).IsCompletedSuccessfully);
     }
+
+    [Fact]
+    public async Task Pausing_holds_the_handled_callback_until_resumed()
+    {
+        _broadcaster.ConsumerPaused = true;
+        var held = _broadcaster.OnMessageHandledAsync(HandledTick()).AsTask();
+        var completedBeforeTheResume = held.IsCompleted;
+
+        _broadcaster.ConsumerPaused = false;
+        await held.WaitAsync(Timeout);
+
+        Assert.False(completedBeforeTheResume);
+    }
+
+    [Fact]
+    public async Task A_pause_outlasts_the_consumer_delay()
+    {
+        _broadcaster.ConsumerDelayMilliseconds = 200;
+        _broadcaster.ConsumerPaused = true;
+        var held = _broadcaster.OnMessageHandledAsync(HandledTick()).AsTask();
+
+        _clock.Advance(TimeSpan.FromMilliseconds(200));
+        var completedAfterTheDelay = held.IsCompleted;
+        _broadcaster.ConsumerPaused = false;
+        await held.WaitAsync(Timeout);
+
+        Assert.False(completedAfterTheDelay);
+    }
+
+    [Fact]
+    public void A_paused_consumer_still_publishes_the_message_it_handled()
+    {
+        using var subscription = _broadcaster.Subscribe();
+        _broadcaster.ConsumerPaused = true;
+
+        _ = _broadcaster.OnMessageHandledAsync(HandledTick());
+        _broadcaster.ConsumerPaused = false;
+
+        Assert.Equal("message-handled", ReadOne(subscription).GetProperty("type").GetString());
+    }
+
+    [Fact]
+    public void After_a_resume_the_callback_completes_straight_away()
+    {
+        _broadcaster.ConsumerPaused = true;
+        _broadcaster.ConsumerPaused = false;
+
+        Assert.True(_broadcaster.OnMessageHandledAsync(HandledTick()).IsCompletedSuccessfully);
+    }
 }

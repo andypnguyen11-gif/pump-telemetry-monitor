@@ -8,6 +8,7 @@ namespace PumpTelemetry.Dashboard;
 
 /// <summary>
 /// Watches the pipeline and sends what it sees to every connected browser as JSON.
+/// It can also slow the consumer down or pause it, because the consumer waits for it after every message.
 /// Unlike the core app, this class is called from several threads at once (the consumer, the producers,
 /// and web requests), so it keeps its clients in a concurrent collection.
 /// </summary>
@@ -21,6 +22,9 @@ public sealed class EventBroadcaster(TimeProvider timeProvider) : IPipelineObser
     private int _consumerDelayMilliseconds;
     private CancellationTokenSource _delayChanged = new();
 
+    // Not null while the consumer is paused. It completes when the consumer is resumed.
+    private TaskCompletionSource? _resumed;
+
     /// <summary>
     /// How long the consumer is held after each message. Zero means not at all. Setting it also releases
     /// a message that is being held right now, so a change (or a stop) takes effect straight away.
@@ -32,6 +36,28 @@ public sealed class EventBroadcaster(TimeProvider timeProvider) : IPipelineObser
         {
             Volatile.Write(ref _consumerDelayMilliseconds, value);
             Interlocked.Exchange(ref _delayChanged, new CancellationTokenSource()).Cancel();
+        }
+    }
+
+    /// <summary>
+    /// While true the consumer is held after the message it is handling, for as long as the pause lasts.
+    /// Setting it to false releases a message that is being held.
+    /// </summary>
+    public bool ConsumerPaused
+    {
+        get => Volatile.Read(ref _resumed) is not null;
+        set
+        {
+            if (value)
+            {
+                // Continuations run elsewhere, so a resume from a web request does not carry on the consumer's work itself.
+                var resumed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                Interlocked.CompareExchange(ref _resumed, resumed, null);
+            }
+            else
+            {
+                Interlocked.Exchange(ref _resumed, null)?.TrySetResult();
+            }
         }
     }
 
@@ -69,7 +95,13 @@ public sealed class EventBroadcaster(TimeProvider timeProvider) : IPipelineObser
     {
         Publish(ToEvent(handled));
 
-        // The consumer awaits this, so waiting here is what makes it slow. The token is read before the
+        // The consumer awaits this, so waiting here is what holds it. A pause holds it until the resume.
+        if (Volatile.Read(ref _resumed) is { } resumed)
+        {
+            return new ValueTask(resumed.Task);
+        }
+
+        // Otherwise the delay, if there is one, is what makes it slow. The token is read before the
         // delay: if the delay changes in between, the token read here is the one that gets cancelled.
         var delayChanged = Volatile.Read(ref _delayChanged).Token;
         var delay = ConsumerDelayMilliseconds;
