@@ -88,8 +88,8 @@ The app needed a few additions so something outside it could watch and poke it. 
 ## Tests
 
 ```bash
-dotnet test              # 90 tests: the app, the hooks, the broadcaster, the session
-cd ui && npm test        # 41 tests: the screen state reducer and the explanation text
+dotnet test              # 102 tests: the app, the hooks, the broadcaster, the session
+cd ui && npm test        # 52 tests: the screen state reducer and the explanation text
 ```
 
 None of the C# tests waits in real time. The HTTP endpoints have no tests of their own: they are thin wrappers over `MonitorSession`, which does.

@@ -142,7 +142,7 @@ public sealed class MonitorSession(
                 return false;
             }
 
-            ApplyConsumerPaused(paused);
+            broadcaster.SetConsumerPaused(paused);
             return true;
         }
     }
@@ -168,19 +168,8 @@ public sealed class MonitorSession(
         // while it already holds this lock, which the same thread may take again.
         lock (_gate)
         {
-            ApplyConsumerPaused(false);
+            broadcaster.SetConsumerPaused(false);
         }
-    }
-
-    private void ApplyConsumerPaused(bool paused)
-    {
-        if (broadcaster.ConsumerPaused == paused)
-        {
-            return;
-        }
-
-        broadcaster.ConsumerPaused = paused;
-        broadcaster.Publish(new ConsumerPauseChanged(paused));
     }
 
     private async Task RunToEndAsync(Run run)

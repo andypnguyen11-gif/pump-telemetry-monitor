@@ -25,6 +25,10 @@ public sealed class EventBroadcaster(TimeProvider timeProvider) : IPipelineObser
     // Not null while the consumer is paused. It completes when the consumer is resumed.
     private TaskCompletionSource? _resumed;
 
+    // A pause and the publishing of a handled message take turns under this lock. That makes the order
+    // a browser sees exact: the first message handled after "paused" is the one the consumer is held on.
+    private readonly Lock _pauseGate = new();
+
     /// <summary>
     /// How long the consumer is held after each message. Zero means not at all. Setting it also releases
     /// a message that is being held right now, so a change (or a stop) takes effect straight away.
@@ -39,26 +43,34 @@ public sealed class EventBroadcaster(TimeProvider timeProvider) : IPipelineObser
         }
     }
 
+    /// <summary>While true the consumer is held after the message it is handling, for as long as the pause lasts.</summary>
+    public bool ConsumerPaused => Volatile.Read(ref _resumed) is not null;
+
     /// <summary>
-    /// While true the consumer is held after the message it is handling, for as long as the pause lasts.
-    /// Setting it to false releases a message that is being held.
+    /// Pauses or resumes the consumer and publishes the change. Resuming releases a message that is being
+    /// held. False when the consumer was already in that state, and then nothing is published.
     /// </summary>
-    public bool ConsumerPaused
+    public bool SetConsumerPaused(bool paused)
     {
-        get => Volatile.Read(ref _resumed) is not null;
-        set
+        TaskCompletionSource? released;
+        lock (_pauseGate)
         {
-            if (value)
+            if (ConsumerPaused == paused)
             {
-                // Continuations run elsewhere, so a resume from a web request does not carry on the consumer's work itself.
-                var resumed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-                Interlocked.CompareExchange(ref _resumed, resumed, null);
+                return false;
             }
-            else
-            {
-                Interlocked.Exchange(ref _resumed, null)?.TrySetResult();
-            }
+
+            released = _resumed;
+
+            // Continuations run elsewhere, so a resume from a web request does not carry on the consumer's work itself.
+            Volatile.Write(
+                ref _resumed,
+                paused ? new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously) : null);
+            Publish(new ConsumerPauseChanged(paused));
         }
+
+        released?.TrySetResult();
+        return true;
     }
 
     public Subscription Subscribe()
@@ -93,10 +105,15 @@ public sealed class EventBroadcaster(TimeProvider timeProvider) : IPipelineObser
 
     public ValueTask OnMessageHandledAsync(MessageHandled handled)
     {
-        Publish(ToEvent(handled));
-
         // The consumer awaits this, so waiting here is what holds it. A pause holds it until the resume.
-        if (Volatile.Read(ref _resumed) is { } resumed)
+        TaskCompletionSource? resumed;
+        lock (_pauseGate)
+        {
+            Publish(ToEvent(handled));
+            resumed = _resumed;
+        }
+
+        if (resumed is not null)
         {
             return new ValueTask(resumed.Task);
         }

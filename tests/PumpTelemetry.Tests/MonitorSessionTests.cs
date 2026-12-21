@@ -221,6 +221,9 @@ public class MonitorSessionTests
         var session = Session(Healthy());
         session.Start();
         session.SetConsumerPaused(true);
+        await ReadUntil(subscription, "consumer-pause-changed");
+        // The first message handled after the pause is the one the consumer is held on.
+        await ReadUntil(subscription, "message-handled");
 
         session.SetConsumerPaused(false);
         await ReadUntil(subscription, "consumer-pause-changed", where: e => !Paused(e));
@@ -258,13 +261,30 @@ public class MonitorSessionTests
     }
 
     [Fact]
+    public async Task Pausing_is_rejected_once_a_stop_has_begun()
+    {
+        var session = Session(Healthy());
+        session.Start();
+
+        // Not awaited yet: the stop has cancelled the run, and the run is still shutting down.
+        var stopping = session.StopAsync();
+        var accepted = session.SetConsumerPaused(true);
+        await stopping.WaitAsync(Timeout);
+
+        Assert.False(accepted);
+        Assert.False(session.GetState().ConsumerPaused);
+    }
+
+    [Fact]
     public async Task Stopping_while_paused_resumes_and_stops()
     {
         using var subscription = _broadcaster.Subscribe();
         var session = Session(Healthy());
         session.Start();
-        await ReadUntil(subscription, "message-handled");
         session.SetConsumerPaused(true);
+        await ReadUntil(subscription, "consumer-pause-changed");
+        // The first message handled after the pause is the one the consumer is held on.
+        await ReadUntil(subscription, "message-handled");
 
         var stopped = await session.StopAsync().WaitAsync(Timeout);
         var runStopped = await ReadUntil(subscription, "run-stopped");
