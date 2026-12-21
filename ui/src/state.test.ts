@@ -18,6 +18,7 @@ const serverState: ServerState = {
   silenceTimeoutSeconds: 5,
   capacity: 50,
   consumerDelayMs: 0,
+  consumerPaused: false,
 }
 
 const zeroStats: StatsDto = { readingsProcessed: 0, alertsRaised: 0, readingsDropped: 0, messagesFailed: 0 }
@@ -60,6 +61,7 @@ describe('reduce', () => {
       silenceTimeoutSeconds: 5,
       capacity: 50,
       consumerDelayMs: 0,
+      consumerPaused: false,
       pumps: [
         { deviceId: 'pump-1', pressures: [] },
         { deviceId: 'pump-2', pressures: [] },
@@ -183,6 +185,37 @@ describe('reduce', () => {
 
   it('a consumer delay change is recorded', () => {
     expect(reduce(loaded, { type: 'consumer-delay-changed', milliseconds: 500 }).consumerDelayMs).toBe(500)
+  })
+
+  it('a consumer pause change is recorded', () => {
+    expect(reduce(loaded, { type: 'consumer-pause-changed', paused: true }).consumerPaused).toBe(true)
+  })
+
+  it('a resume clears the paused flag', () => {
+    const paused = reduce(loaded, { type: 'consumer-pause-changed', paused: true })
+
+    expect(reduce(paused, { type: 'consumer-pause-changed', paused: false }).consumerPaused).toBe(false)
+  })
+
+  it('loading server state while paused shows it paused', () => {
+    const state = reduce(initialState, { type: 'server-state', state: { ...serverState, consumerPaused: true } })
+
+    expect(state.consumerPaused).toBe(true)
+  })
+
+  it('run started clears the paused flag', () => {
+    const paused = reduce(loaded, { type: 'consumer-pause-changed', paused: true })
+
+    const state = reduce(paused, {
+      type: 'run-started',
+      devices: ['pump-1'],
+      pressureThreshold: 100,
+      silenceTimeoutSeconds: 5,
+      capacity: 50,
+      consumerDelayMs: 0,
+    })
+
+    expect(state.consumerPaused).toBe(false)
   })
 
   it('shutdown steps accumulate in order', () => {

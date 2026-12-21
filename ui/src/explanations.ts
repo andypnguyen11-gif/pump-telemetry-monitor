@@ -61,7 +61,8 @@ export const explanations: Record<ComponentKey, Explanation> = {
     tryIt:
       'Raise the delay and watch "waited" grow: that is how long each message sat in the channel. ' +
       'Waiting alone does not distort silence alerts, because quiet time is measured between the stamps on the messages. ' +
-      'Dropping does: once the channel is full, readings and ticks are thrown away, a dropped reading looks like silence, and silence alerts can be late or false, even for a healthy pump.',
+      'Dropping does: once the channel is full, readings and ticks are thrown away, a dropped reading looks like silence, and silence alerts can be late or false, even for a healthy pump. ' +
+      'Pause, in the Shutdown order box, holds the consumer completely, so the channel fills and drops within seconds.',
     source: 'src/PumpTelemetry/Pipeline/TelemetryPipeline.cs',
   },
   detector: {

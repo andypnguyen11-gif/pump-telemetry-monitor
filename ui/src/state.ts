@@ -34,6 +34,8 @@ export interface ScreenState {
   silenceTimeoutSeconds: number
   capacity: number
   consumerDelayMs: number
+  /** While true the consumer is held and reads nothing from the channel. */
+  consumerPaused: boolean
   pumps: PumpState[]
   channelDepth: number
   lastHandled?: { kind: 'reading' | 'tick'; deviceId?: string; waitedMs: number }
@@ -58,6 +60,7 @@ export const initialState: ScreenState = {
   silenceTimeoutSeconds: 0,
   capacity: 0,
   consumerDelayMs: 0,
+  consumerPaused: false,
   pumps: [],
   channelDepth: 0,
   handledCount: 0,
@@ -146,7 +149,7 @@ export function isChannelFull(depth: number, capacity: number): boolean {
 export function reduce(state: ScreenState, action: Action): ScreenState {
   switch (action.type) {
     case 'server-state':
-      return freshScreen(true, action.state.running, action.state)
+      return { ...freshScreen(true, action.state.running, action.state), consumerPaused: action.state.consumerPaused }
     case 'disconnected':
       return { ...state, connected: false }
     case 'run-started':
@@ -157,6 +160,8 @@ export function reduce(state: ScreenState, action: Action): ScreenState {
       return { ...state, stats: { ...state.stats, readingsDropped: action.droppedTotal } }
     case 'consumer-delay-changed':
       return { ...state, consumerDelayMs: action.milliseconds }
+    case 'consumer-pause-changed':
+      return { ...state, consumerPaused: action.paused }
     case 'shutdown-step':
       return { ...state, shutdownSteps: [...state.shutdownSteps, action.step] }
     case 'run-stopped':

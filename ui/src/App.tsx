@@ -88,6 +88,7 @@ export default function App() {
         <Panel title="Shutdown order" explainKey="shutdown" onExplain={setExplaining}>
           <ShutdownTimeline
             running={state.running}
+            paused={state.consumerPaused}
             connected={state.connected}
             done={state.shutdownSteps}
             failure={state.failure}
