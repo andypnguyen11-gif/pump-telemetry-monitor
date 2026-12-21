@@ -5,6 +5,7 @@ import {
   PRESSURE_HISTORY,
   initialState,
   isChannelFull,
+  isSeverePressure,
   reduce,
   type Action,
   type ScreenState,
@@ -133,6 +134,20 @@ describe('reduce', () => {
     expect(state.alerts.map((a) => a.detail)).toEqual(['first', 'second', 'old'])
   })
 
+  it('a pressure alert keeps the pressure of the reading that raised it', () => {
+    const state = reduce(loaded, reading({ pressure: 130, alerts: [alert('high')] }))
+
+    expect(state.alerts).toEqual([{ ...alert('high'), pressure: 130 }])
+  })
+
+  it('an alert of another type keeps no pressure', () => {
+    const outOfOrder: AlertDto = { ...alert('late'), type: 'outOfOrder' }
+
+    const state = reduce(loaded, reading({ pressure: 130, alerts: [outOfOrder] }))
+
+    expect(state.alerts).toEqual([outOfOrder])
+  })
+
   it('a tick updates the detector and depth but no pump', () => {
     const tick: MessageHandled = {
       type: 'message-handled',
@@ -256,5 +271,20 @@ describe('isChannelFull', () => {
     [0, 0, false],
   ])('depth %i of capacity %i is full: %s', (depth, capacity, expected) => {
     expect(isChannelFull(depth, capacity)).toBe(expected)
+  })
+})
+
+describe('isSeverePressure', () => {
+  it.each([
+    [130, true],
+    [130.1, true],
+    [129.9, false],
+    [100.1, false],
+  ])('a pressure alert at %f psi is severe: %s', (pressure, expected) => {
+    expect(isSeverePressure({ ...alert('high'), pressure })).toBe(expected)
+  })
+
+  it('an alert with no pressure is not severe', () => {
+    expect(isSeverePressure({ ...alert('late'), type: 'outOfOrder' })).toBe(false)
   })
 })

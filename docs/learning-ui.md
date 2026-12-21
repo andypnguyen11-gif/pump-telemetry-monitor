@@ -32,7 +32,7 @@ Data moves left to right.
 | Channel | How many messages are waiting, out of a capacity of 50, and how many readings have been dropped. |
 | Consumer | The message it handled last, how long that message waited in the channel, and a slider that slows it down. |
 | Detector state | What the detector knows about each device: highest sequence number seen, how long it has been quiet, and whether a silence alert is out. |
-| Alerts | The newest alerts first, the same text the console prints. |
+| Alerts | The newest alerts first, the same text the console prints. A pressure alert at or above 130 psi is drawn in red. |
 | Totals | Readings processed, alerts raised, readings dropped, messages failed. |
 | Shutdown order | The four steps of stopping, lit as they happen, with Stop and Start. |
 
