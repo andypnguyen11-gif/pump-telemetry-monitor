@@ -34,7 +34,7 @@ Data moves left to right.
 | Detector state | What the detector knows about each device: highest sequence number seen, how long it has been quiet, and whether a silence alert is out. |
 | Alerts | The newest alerts first, the same text the console prints. A pressure alert at or above 130 psi is drawn in red. |
 | Totals | Readings processed, alerts raised, readings dropped, messages failed. |
-| Shutdown order | The four steps of stopping, lit as they happen, with Stop and Start. |
+| Shutdown order | The four steps of stopping, lit as they happen, with Stop, Pause, and Start. |
 
 Every box has a "?" button. It opens a short note on what the component does, why it is built that way, something to try, and which source file to read.
 
@@ -49,7 +49,9 @@ Every box has a "?" button. It opens a short note on what the component does, wh
 | Leave the consumer slowed for a minute | `DeviceSilent` alerts start to appear for pumps that never went silent. Waiting in the channel does not distort the silence check, because quiet time is measured between the stamps on the messages. Dropping does: a dropped reading looks like silence, and a dropped tick delays the check. This is the real cost of `DropOldest` under sustained overload. |
 | Press a fault button while the consumer is slowed | Often nothing shows. The reading that carried the fault was dropped before the consumer reached it. |
 | Put the delay back to 0 | The channel drains and the pump cards catch up. |
-| Press **Stop** | The four shutdown steps light up in order and the final totals stay on screen. Stopping also resets the delay to 0, so the drain is quick. |
+| Press **Pause** | The consumer handles at most one more message and stops. The channel fills to 50, the dropped count climbs, and no new alerts appear. Nothing is printed in the host's terminal either. |
+| Press **Resume** | The consumer carries on with the newest 50 messages. After a pause longer than 5 seconds, expect `DeviceSilent` alerts for pumps whose readings were dropped. |
+| Press **Stop** | The four shutdown steps light up in order and the final totals stay on screen. Stopping also resets the delay to 0 and resumes a paused consumer, so the drain is quick. |
 | Press **Start** | A fresh run with cleared alerts and totals. |
 | Stop the host with Ctrl+C, then start it again | A "Not connected" banner appears, then the page recovers without a reload. |
 
@@ -78,7 +80,7 @@ The app needed a few additions so something outside it could watch and poke it. 
 
 | Addition | Where | Why |
 |---|---|---|
-| `IPipelineObserver` | `Pipeline/` | Tells a watcher about each handled message, each dropped reading, and each shutdown step. The consumer awaits it, so a watcher that waits slows the consumer. That is how the delay slider works. |
+| `IPipelineObserver` | `Pipeline/` | Tells a watcher about each handled message, each dropped reading, and each shutdown step. The consumer awaits it, so a watcher that waits slows the consumer. That is how the delay slider and Pause work. |
 | `AlertDetector.Snapshot` | `Alerts/` | A copy of the per-device state. Only the consumer calls it, so the detector's state still has one owner. |
 | `DeviceSimulator.RequestFault` | `Simulation/` | Asks a pump for one spike, swap, or silence. Requests come from another thread, so the pending flags use `Interlocked`. This is a second piece of shared state next to the dropped readings counter. |
 | A second `Program.RunAsync` overload | `Program.cs` | Accepts simulators the caller built, an observer, and a channel capacity. The shutdown order itself did not change. |

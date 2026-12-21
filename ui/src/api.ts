@@ -77,6 +77,14 @@ export function setConsumerDelay(milliseconds: number): Promise<string | null> {
   return post('/api/consumer/delay', { milliseconds })
 }
 
+export function pauseConsumer(): Promise<string | null> {
+  return post('/api/consumer/pause')
+}
+
+export function resumeConsumer(): Promise<string | null> {
+  return post('/api/consumer/resume')
+}
+
 export function stopRun(): Promise<string | null> {
   return post('/api/run/stop')
 }

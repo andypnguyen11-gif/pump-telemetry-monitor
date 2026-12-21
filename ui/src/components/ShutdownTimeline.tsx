@@ -1,4 +1,4 @@
-import { startRun, stopRun } from '../api'
+import { pauseConsumer, resumeConsumer, startRun, stopRun } from '../api'
 import type { ShutdownStep } from '../events'
 import { useControl } from './useControl'
 
@@ -11,12 +11,13 @@ const steps: [ShutdownStep, string][] = [
 
 interface Props {
   running: boolean
+  paused: boolean
   connected: boolean
   done: ShutdownStep[]
   failure?: string
 }
 
-export function ShutdownTimeline({ running, connected, done, failure }: Props) {
+export function ShutdownTimeline({ running, paused, connected, done, failure }: Props) {
   const [error, run] = useControl()
 
   return (
@@ -37,15 +38,25 @@ export function ShutdownTimeline({ running, connected, done, failure }: Props) {
       </ol>
       <div className="button-row">
         {running ? (
-          <button type="button" disabled={!connected} onClick={() => run(stopRun)}>
-            Stop
-          </button>
+          <>
+            <button type="button" disabled={!connected} onClick={() => run(stopRun)}>
+              Stop
+            </button>
+            <button
+              type="button"
+              disabled={!connected}
+              aria-pressed={paused}
+              onClick={() => run(paused ? resumeConsumer : pauseConsumer)}
+            >
+              {paused ? 'Resume' : 'Pause'}
+            </button>
+          </>
         ) : (
           <button type="button" disabled={!connected} onClick={() => run(startRun)}>
             Start
           </button>
         )}
-        <span className="muted">{running ? 'Running' : 'Stopped'}</span>
+        <span className="muted">{running ? (paused ? 'Paused' : 'Running') : 'Stopped'}</span>
       </div>
       {failure !== undefined && <p className="control-error">The run failed: {failure}</p>}
       {error !== null && <p className="control-error">{error}</p>}

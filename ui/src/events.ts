@@ -73,6 +73,11 @@ export interface ConsumerDelayChanged {
   milliseconds: number
 }
 
+export interface ConsumerPauseChanged {
+  type: 'consumer-pause-changed'
+  paused: boolean
+}
+
 export interface ShutdownStepEvent {
   type: 'shutdown-step'
   step: ShutdownStep
@@ -90,6 +95,7 @@ export type DashboardEvent =
   | ReadingDropped
   | FaultRequested
   | ConsumerDelayChanged
+  | ConsumerPauseChanged
   | ShutdownStepEvent
   | RunStopped
 
@@ -101,4 +107,5 @@ export interface ServerState {
   silenceTimeoutSeconds: number
   capacity: number
   consumerDelayMs: number
+  consumerPaused: boolean
 }
