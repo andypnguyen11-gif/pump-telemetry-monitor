@@ -16,7 +16,8 @@ public sealed record SessionState(
     double PressureThreshold,
     double SilenceTimeoutSeconds,
     int Capacity,
-    int ConsumerDelayMs);
+    int ConsumerDelayMs,
+    bool ConsumerPaused);
 
 /// <summary>
 /// Owns one run of the pipeline at a time and the controls the browser can use on it. The run itself is
@@ -52,6 +53,10 @@ public sealed class MonitorSession(
             var simulators = _devices.Select(device => new DeviceSimulator(device, timeProvider)).ToList();
             var run = new Run(simulators, new CancellationTokenSource());
             _run = run;
+
+            // A paused consumer never finishes, and every way a run ends waits for it: a stop, and a run
+            // that fails by itself. Both cancel this token, so the pause is released from here.
+            run.Shutdown.Token.Register(ReleaseConsumer);
 
             broadcaster.Publish(new RunStarted(
                 _devices.Select(device => device.DeviceId).ToList(),
@@ -124,6 +129,24 @@ public sealed class MonitorSession(
         return true;
     }
 
+    /// <summary>
+    /// Holds the consumer after the message it is handling, or lets it carry on. False when nothing is
+    /// running or the run is already stopping.
+    /// </summary>
+    public bool SetConsumerPaused(bool paused)
+    {
+        lock (_gate)
+        {
+            if (_run is null || _run.Shutdown.IsCancellationRequested)
+            {
+                return false;
+            }
+
+            ApplyConsumerPaused(paused);
+            return true;
+        }
+    }
+
     public SessionState GetState()
     {
         lock (_gate)
@@ -134,8 +157,30 @@ public sealed class MonitorSession(
                 _options.PressureThreshold,
                 _options.SilenceTimeout.TotalSeconds,
                 ChannelCapacity,
-                broadcaster.ConsumerDelayMilliseconds);
+                broadcaster.ConsumerDelayMilliseconds,
+                broadcaster.ConsumerPaused);
         }
+    }
+
+    private void ReleaseConsumer()
+    {
+        // Under the lock, so a pause request cannot slip in after the release. A stop cancels the token
+        // while it already holds this lock, which the same thread may take again.
+        lock (_gate)
+        {
+            ApplyConsumerPaused(false);
+        }
+    }
+
+    private void ApplyConsumerPaused(bool paused)
+    {
+        if (broadcaster.ConsumerPaused == paused)
+        {
+            return;
+        }
+
+        broadcaster.ConsumerPaused = paused;
+        broadcaster.Publish(new ConsumerPauseChanged(paused));
     }
 
     private async Task RunToEndAsync(Run run)

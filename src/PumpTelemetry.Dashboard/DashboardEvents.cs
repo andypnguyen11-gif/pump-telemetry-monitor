@@ -33,6 +33,8 @@ public sealed record FaultRequested(string DeviceId, DeviceFault Fault) : Dashbo
 
 public sealed record ConsumerDelayChanged(int Milliseconds) : DashboardEvent("consumer-delay-changed");
 
+public sealed record ConsumerPauseChanged(bool Paused) : DashboardEvent("consumer-pause-changed");
+
 public sealed record ShutdownStepEvent(ShutdownStep Step) : DashboardEvent("shutdown-step");
 
 /// <summary>Stats is null when the run failed. Failure is null when it stopped cleanly.</summary>
