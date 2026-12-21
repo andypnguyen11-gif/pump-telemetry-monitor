@@ -194,4 +194,100 @@ public class MonitorSessionTests
         Assert.False(runningAfterFailure);
         Assert.True(startedAgain);
     }
+
+    private static bool Paused(JsonElement json) => json.GetProperty("paused").GetBoolean();
+
+    [Fact]
+    public async Task Pausing_publishes_the_change_and_shows_in_the_state()
+    {
+        using var subscription = _broadcaster.Subscribe();
+        var session = Session(Healthy());
+        session.Start();
+
+        var accepted = session.SetConsumerPaused(true);
+        var changed = await ReadUntil(subscription, "consumer-pause-changed");
+        var pausedState = session.GetState().ConsumerPaused;
+        await session.StopAsync().WaitAsync(Timeout);
+
+        Assert.True(accepted);
+        Assert.True(Paused(changed));
+        Assert.True(pausedState);
+    }
+
+    [Fact]
+    public async Task Resuming_lets_the_consumer_handle_messages_again()
+    {
+        using var subscription = _broadcaster.Subscribe();
+        var session = Session(Healthy());
+        session.Start();
+        session.SetConsumerPaused(true);
+
+        session.SetConsumerPaused(false);
+        await ReadUntil(subscription, "consumer-pause-changed", where: e => !Paused(e));
+        var handledAfterTheResume = await ReadUntil(subscription, "message-handled");
+        await session.StopAsync().WaitAsync(Timeout);
+
+        Assert.Equal("message-handled", TypeOf(handledAfterTheResume));
+        Assert.False(session.GetState().ConsumerPaused);
+    }
+
+    [Fact]
+    public async Task Pausing_twice_publishes_one_event()
+    {
+        using var subscription = _broadcaster.Subscribe();
+        var session = Session(Healthy());
+        var seen = new List<JsonElement>();
+        session.Start();
+
+        session.SetConsumerPaused(true);
+        var second = session.SetConsumerPaused(true);
+        await session.StopAsync().WaitAsync(Timeout);
+        await ReadUntil(subscription, "run-stopped", seen);
+
+        Assert.True(second);
+        Assert.Equal([true, false], seen.Where(e => TypeOf(e) == "consumer-pause-changed").Select(Paused));
+    }
+
+    [Fact]
+    public void Pausing_is_rejected_when_not_running()
+    {
+        var session = Session(Healthy());
+
+        Assert.False(session.SetConsumerPaused(true));
+        Assert.False(session.GetState().ConsumerPaused);
+    }
+
+    [Fact]
+    public async Task Stopping_while_paused_resumes_and_stops()
+    {
+        using var subscription = _broadcaster.Subscribe();
+        var session = Session(Healthy());
+        session.Start();
+        await ReadUntil(subscription, "message-handled");
+        session.SetConsumerPaused(true);
+
+        var stopped = await session.StopAsync().WaitAsync(Timeout);
+        var runStopped = await ReadUntil(subscription, "run-stopped");
+
+        Assert.True(stopped);
+        Assert.Equal(JsonValueKind.Null, runStopped.GetProperty("failure").ValueKind);
+        Assert.False(session.GetState().ConsumerPaused);
+    }
+
+    [Fact]
+    public async Task A_new_run_starts_unpaused()
+    {
+        using var subscription = _broadcaster.Subscribe();
+        var session = Session(Healthy());
+        session.Start();
+        session.SetConsumerPaused(true);
+        await session.StopAsync().WaitAsync(Timeout);
+        await ReadUntil(subscription, "run-stopped");
+
+        session.Start();
+        var handled = await ReadUntil(subscription, "message-handled");
+        await session.StopAsync().WaitAsync(Timeout);
+
+        Assert.Equal("message-handled", TypeOf(handled));
+    }
 }

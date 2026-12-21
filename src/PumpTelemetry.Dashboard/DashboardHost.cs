@@ -92,6 +92,16 @@ public static class DashboardHost
                     $"Send {{ \"milliseconds\": n }} with n from 0 to {MonitorSession.MaxConsumerDelayMilliseconds}.");
         });
 
+        app.MapPost("/api/consumer/pause", (MonitorSession session) =>
+            session.SetConsumerPaused(true)
+                ? Results.NoContent()
+                : Reason(StatusCodes.Status409Conflict, "The pipeline is not running."));
+
+        app.MapPost("/api/consumer/resume", (MonitorSession session) =>
+            session.SetConsumerPaused(false)
+                ? Results.NoContent()
+                : Reason(StatusCodes.Status409Conflict, "The pipeline is not running."));
+
         app.MapPost("/api/run/stop", async (MonitorSession session) =>
             await session.StopAsync()
                 ? Results.NoContent()
