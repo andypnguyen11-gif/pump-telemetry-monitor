@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { AlertDto, DashboardEvent, MessageHandled, ServerState, StatsDto, StorageDto } from './events'
+import type { ActiveAlertDto, AlertDto, DashboardEvent, MessageHandled, ServerState, StatsDto, StorageDto } from './events'
 import {
   ALERT_HISTORY,
   PRESSURE_HISTORY,
@@ -26,12 +26,13 @@ const serverState: ServerState = {
   consumerPaused: false,
   ingest: 'simulator',
   demo: false,
+  activeAlerts: [],
 }
 
 const zeroStats: StatsDto = { readingsProcessed: 0, alertsRaised: 0, readingsDropped: 0, messagesFailed: 0 }
 
 function alert(detail: string): AlertDto {
-  return { type: 'pressureHigh', deviceId: 'pump-1', timestamp: '2026-01-01T00:00:00+00:00', detail }
+  return { type: 'pressureHigh', severity: 'critical', deviceId: 'pump-1', timestamp: '2026-01-01T00:00:00+00:00', detail }
 }
 
 function reading(overrides: Partial<MessageHandled> & { pressure?: number; sequenceNumber?: number } = {}): MessageHandled {
@@ -43,6 +44,7 @@ function reading(overrides: Partial<MessageHandled> & { pressure?: number; seque
     waitedMs: 2,
     alerts: [],
     devices: [{ deviceId: 'pump-1', highestSequence: sequenceNumber, quietSeconds: 0, silenceAlerted: false }],
+    activeAlerts: [],
     channelDepth: 3,
     stats: { ...zeroStats, readingsProcessed: sequenceNumber },
     ...rest,
@@ -83,6 +85,7 @@ describe('reduce', () => {
       channelDepth: 0,
       handledCount: 0,
       detector: [],
+      activeAlerts: [],
       alerts: [],
       stats: zeroStats,
       shutdownSteps: [],
@@ -179,6 +182,7 @@ describe('reduce', () => {
       waitedMs: 1,
       alerts: [],
       devices: [{ deviceId: 'pump-4', highestSequence: 25, quietSeconds: 5.6, silenceAlerted: true }],
+      activeAlerts: [{ deviceId: 'pump-4', type: 'deviceSilent', severity: 'critical', acknowledged: false }],
       channelDepth: 7,
       stats: zeroStats,
     }
@@ -187,6 +191,7 @@ describe('reduce', () => {
 
     expect(state.pumps).toEqual(loaded.pumps)
     expect(state.detector).toEqual(tick.devices)
+    expect(state.activeAlerts).toEqual(tick.activeAlerts)
     expect(state.channelDepth).toBe(7)
     expect(state.lastHandled).toEqual({ kind: 'tick', waitedMs: 1 })
   })
@@ -289,6 +294,51 @@ describe('reduce', () => {
     const before = reduce(loaded, reading())
 
     expect(reduce(before, { type: 'disconnected' })).toEqual({ ...before, connected: false })
+  })
+
+  it('each handled message replaces the active alerts', () => {
+    const vibration: ActiveAlertDto = { deviceId: 'pump-1', type: 'vibrationHigh', severity: 'warning', acknowledged: false }
+    let state = reduce(loaded, reading({ activeAlerts: [vibration] }))
+    expect(state.activeAlerts).toEqual([vibration])
+
+    state = reduce(state, reading({ sequenceNumber: 2 }))
+
+    expect(state.activeAlerts).toEqual([])
+  })
+
+  it('an acknowledgement marks that pump and alert type only', () => {
+    const vibration: ActiveAlertDto = { deviceId: 'pump-1', type: 'vibrationHigh', severity: 'warning', acknowledged: false }
+    const heat: ActiveAlertDto = { deviceId: 'pump-1', type: 'temperatureHigh', severity: 'critical', acknowledged: false }
+    const other: ActiveAlertDto = { deviceId: 'pump-2', type: 'vibrationHigh', severity: 'warning', acknowledged: false }
+    const state = reduce(loaded, reading({ activeAlerts: [vibration, heat, other] }))
+
+    const acknowledged = reduce(state, { type: 'alert-acknowledged', deviceId: 'pump-1', alertType: 'vibrationHigh' })
+
+    expect(acknowledged.activeAlerts).toEqual([{ ...vibration, acknowledged: true }, heat, other])
+  })
+
+  it('a page that connects mid run starts with the alerts that are already active', () => {
+    const flow: ActiveAlertDto = { deviceId: 'pump-3', type: 'flowLow', severity: 'critical', acknowledged: true }
+
+    const state = reduce(initialState, { type: 'server-state', state: { ...serverState, activeAlerts: [flow] } })
+
+    expect(state.activeAlerts).toEqual([flow])
+  })
+
+  it('a new run starts with nothing active', () => {
+    const flow: ActiveAlertDto = { deviceId: 'pump-3', type: 'flowLow', severity: 'critical', acknowledged: false }
+    const state = reduce(loaded, reading({ activeAlerts: [flow] }))
+
+    const restarted = reduce(state, {
+      type: 'run-started',
+      devices: [{ deviceId: 'pump-1', name: 'Intake A' }],
+      pressureThreshold: 100,
+      silenceTimeoutSeconds: 5,
+      capacity: 50,
+      consumerDelayMs: 0,
+    })
+
+    expect(restarted.activeAlerts).toEqual([])
   })
 
   it('a fault request leaves the state as it was', () => {

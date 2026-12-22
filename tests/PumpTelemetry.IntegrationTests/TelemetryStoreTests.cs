@@ -12,7 +12,7 @@ public class TelemetryStoreTests(PostgresFixture postgres)
         new(deviceId, Start.AddSeconds(sequence), 70.5 + sequence, 40.25, 400.5 + sequence, 1.125, 42.75, sequence);
 
     private static Alert PressureAlert(int second, string deviceId = "pump-1") =>
-        new(AlertType.PressureHigh, deviceId, Start.AddSeconds(second), "pressure 130.0 psi is above 100.0");
+        new(AlertType.PressureHigh, AlertSeverity.Critical, deviceId, Start.AddSeconds(second), "pressure 130.0 psi is above 100.0");
 
     private async Task<List<TelemetryReading>> StoredReadingsAsync()
     {
@@ -66,6 +66,41 @@ public class TelemetryStoreTests(PostgresFixture postgres)
         Assert.Equal(
             [new TelemetryReading("pump-0", Start, 70.0, 40.0, 0.0, 0.0, 0.0, 1), Reading(1)],
             await StoredReadingsAsync());
+    }
+
+    [Fact]
+    public async Task Alerts_from_before_severity_was_stored_are_given_the_severity_of_their_type()
+    {
+        await using (var old = postgres.DataSource.CreateCommand(
+            """
+            DROP TABLE IF EXISTS alerts;
+            CREATE TABLE alerts (
+                id        bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+                type      text        NOT NULL,
+                device_id text        NOT NULL,
+                raised_at timestamptz NOT NULL,
+                detail    text        NOT NULL,
+                UNIQUE (device_id, type, raised_at, detail)
+            );
+            INSERT INTO alerts (type, device_id, raised_at, detail) VALUES
+                ('OutOfOrder', 'pump-0', '2026-01-01T12:00:01Z', 'sequence 5 arrived after 6'),
+                ('DeviceSilent', 'pump-0', '2026-01-01T12:00:02Z', 'no reading for 5.6 s');
+            """))
+        {
+            await old.ExecuteNonQueryAsync();
+        }
+
+        var store = new TelemetryStore(postgres.DataSource);
+        var trend = new Alert(AlertType.TrendWarning, AlertSeverity.Warning, "pump-0", Start.AddSeconds(3), "pressure rising");
+        await store.WriteAsync([], [trend]);
+
+        Assert.Equal(
+            [
+                trend,
+                new Alert(AlertType.DeviceSilent, AlertSeverity.Critical, "pump-0", Start.AddSeconds(2), "no reading for 5.6 s"),
+                new Alert(AlertType.OutOfOrder, AlertSeverity.Warning, "pump-0", Start.AddSeconds(1), "sequence 5 arrived after 6"),
+            ],
+            await store.RecentAlertsAsync(10));
     }
 
     [Fact]

@@ -104,6 +104,10 @@ export function requestFault(deviceId: string, kind: FaultKind): Promise<string 
   return post(`/api/devices/${encodeURIComponent(deviceId)}/faults/${kind}`)
 }
 
+export function acknowledgeAlert(deviceId: string, type: string): Promise<string | null> {
+  return post(`/api/alerts/${encodeURIComponent(deviceId)}/${encodeURIComponent(type)}/ack`)
+}
+
 export function setConsumerDelay(milliseconds: number): Promise<string | null> {
   return post('/api/consumer/delay', { milliseconds })
 }

@@ -15,7 +15,7 @@ public sealed class DeviceSimulator(DeviceProfile profile, TimeProvider timeProv
     // How far a sensor's reading strays from the true value: a fraction of it, or degrees for temperature.
     private const double PressureNoise = 0.015;
     private const double FlowNoise = 0.015;
-    private const double VibrationNoise = 0.08;
+    private const double VibrationNoise = 0.04;
     private const double CurrentNoise = 0.01;
     private const double TemperatureNoise = 0.4;
 

@@ -9,6 +9,8 @@ A telemetry monitor for four pumps. It raises an alert when a reading looks abno
 - pressure above a threshold
 - a sequence number that arrives out of order
 - a device that has been silent for more than 5 seconds
+- vibration or bearing temperature past a warning or a critical limit, or flow that has collapsed
+- a value that is rising fast enough to pass its limit within 15 seconds
 
 ![The live page: pumps on the left, the channel and consumer in the middle, detector state and alerts on the right](docs/images/dashboard.png)
 
@@ -30,9 +32,9 @@ It started as a small console app whose interesting part is the concurrency: sev
 
 Some numbers, from one machine ([how they were measured](docs/performance.md)):
 
-- The single consumer handles about **500,000 readings a second** with 0.02% dropped and a 99th percentile wait of **1 ms**
+- The single consumer handles about **500,000 readings a second** with 0.1% dropped and a 99th percentile wait of **1 ms**
 - Postgres storage keeps up to about **50,000 rows a second** with nothing lost
-- **284 automated tests**: 211 unit tests that never sleep, 13 integration tests against a real Postgres and a real MQTT broker, and 60 for the page
+- **349 automated tests**: 267 unit tests that never sleep, 14 integration tests against a real Postgres and a real MQTT broker, and 68 for the page
 
 ## Run it
 
@@ -64,13 +66,13 @@ Needs the .NET 10 SDK.
 dotnet run --project src/PumpTelemetry
 ```
 
-All three alert types appear within about 30 seconds. Press Ctrl+C to stop.
+These three alert types appear within about 30 seconds. The others need a machine fault, which the page can start. Press Ctrl+C to stop.
 
 ```text
 Pump Telemetry Monitor: 4 devices running. Press Ctrl+C to stop.
-23:34:10.174  PressureHigh  P-101B  pressure 130.0 psi is above 100.0
-23:34:12.071  OutOfOrder    P-201  sequence 20 arrived after 21
-23:34:19.570  DeviceSilent  P-301  no reading for 6.0 s
+23:34:10.174  PressureHigh     P-101B  pressure 130.0 psi is above 100.0
+23:34:12.071  OutOfOrder       P-201  sequence 20 arrived after 21
+23:34:19.570  DeviceSilent     P-301  no reading for 6.0 s
 Stopped. Readings processed: 352, alerts raised: 12, readings dropped: 0, messages failed: 0.
 ```
 
@@ -154,6 +156,10 @@ A real fault of this kind takes hours to weeks. Here each one is squeezed into u
 - **Out of order:** a reading alerts when its sequence number is at or below the highest one seen for that device, so a duplicate also alerts. The mark never moves backwards: after 2, 10, 3, a reading numbered 4 still alerts.
 - **Gaps:** a jump forward (5, then 8) does not alert. A dropped reading looks like a gap, so alerting on gaps would create noise during overload.
 - **Alert text:** numbers are formatted with the invariant culture, so an alert reads the same on every machine whatever its regional settings.
+- **Limit alerts are states.** Vibration, bearing temperature, and low flow raise one alert when a level is entered and no more while the value stays there, the way a plant alarm does. The alert clears when the value comes back through its limit by 10%, so a value hovering at a limit does not alert over and over. Pressure keeps its original rule and alerts on every reading above the threshold.
+- **Trend warning:** for pressure, vibration, and bearing temperature the detector keeps a smoothed value and a smoothed rate of change. When a rising value is on course to pass its limit within 15 seconds it raises one warning, and it is armed again once the value stops rising. A reading at or past the limit is left out, so a single spike is not taken for a climb. In a bearing failure the vibration warning arrives about 8 seconds before the critical limit, and in a blocked discharge the pressure warning arrives about 10 seconds before the first high pressure alert.
+- **Severity:** every alert is a warning or critical.
+- **Active alerts and acknowledge:** the detector reports which conditions hold right now. Acknowledging one is an operator's act, so the host remembers it, and forgets it when the condition clears.
 - **Silence:** measured from when the app received the last reading, not from the device's own clock. Readings and ticks are stamped when they are written to the channel, and the quiet time is the gap between those two stamps. A consumer that falls behind, for example while console output is paused, therefore cannot make a sending device look silent or hide a silent one. The quiet time is elapsed time from a monotonic timestamp, so a correction to the system clock cannot fake a silence or hide a real one. A device alerts once per outage and the alert resets when it sends again.
 
 ## Known limitations
@@ -169,9 +175,10 @@ A real fault of this kind takes hours to weeks. Here each one is squeezed into u
 
 ## Tests
 
-211 unit tests run in about a second, and none of them sleeps to wait for a result. 13 integration tests run the SQL against a real Postgres and the MQTT code against a real broker, both started by Testcontainers. 60 more cover the page's state logic.
+267 unit tests run in about a second, and none of them sleeps to wait for a result. 14 integration tests run the SQL against a real Postgres and the MQTT code against a real broker, both started by Testcontainers. 68 more cover the page's state logic.
 
-- **Detector:** pressure boundaries, ordering, duplicates, gaps, independent devices, silence, a consumer that falls behind, and alert text that stays the same under a different culture. Silence tests use `FakeTimeProvider` to move the clock, and a small test clock to step the time of day on its own.
+- **Detector:** pressure boundaries, ordering, duplicates, gaps, independent devices, silence, a consumer that falls behind, and alert text that stays the same under a different culture. Each limit alert at its boundary, its clear margin, and its escalation. The trend warning's exact projection, and the cases that must not raise one: a steady value, a single spike, and a pump restarting.
+- **Machine faults end to end:** each fault runs from a seeded simulator through the detector and must raise one exact sequence of alerts, and a healthy pump must raise none in 5,000 readings. Silence tests use `FakeTimeProvider` to move the clock, and a small test clock to step the time of day on its own.
 - **Pump model:** each machine fault at fixed moments, with one exact answer each, because the model has no noise and no clock.
 - **Simulator:** the logic lives in `NextReading()`, `NextMessage()`, and `NextDelay()`, which never wait, so tests call them directly: sequence numbers, each fault, a machine fault starting and ending on time, delay ranges, and repeatability from a seed.
 - **Pipeline:**
@@ -180,7 +187,7 @@ A real fault of this kind takes hours to weeks. Here each one is squeezed into u
   - Drain: readings still buffered when the writer completes are all processed.
   - A failing message is counted and the loop continues.
   - An alert that cannot be written does not lose the other alerts from the same message.
-- **Host:** the storage writer's batching, retries, and drops, with a delegate standing in for the database; the metrics, read back through a `MeterListener`; settings; the demo guard at each time boundary; and the real web host started on a free port.
+- **Host:** acknowledging an alert and forgetting that when it clears; the storage writer's batching, retries, and drops, with a delegate standing in for the database; the metrics, read back through a `MeterListener`; settings; the demo guard at each time boundary; and the real web host started on a free port.
 - **Integration:** round trips, duplicate and overlapping batches, retention, an unreachable database, readings and fault requests through a real broker, and a bad payload being skipped.
 - **Whole app:** cancelling shuts everything down cleanly and returns the totals, and a producer or a consumer that fails stops the app and surfaces the error.
 

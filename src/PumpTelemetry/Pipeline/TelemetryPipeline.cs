@@ -63,6 +63,7 @@ public sealed class TelemetryPipeline
                         message,
                         alerts,
                         _detector.Snapshot(StampOf(message)),
+                        _detector.ActiveAlerts(),
                         _channel.Reader.Count,
                         Stats));
                 }

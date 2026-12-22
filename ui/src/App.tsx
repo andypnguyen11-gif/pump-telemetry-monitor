@@ -1,5 +1,6 @@
 import { useEffect, useReducer, useState } from 'react'
 import { connect, watchStorage } from './api'
+import { ActiveAlerts } from './components/ActiveAlerts'
 import { AlertFeed } from './components/AlertFeed'
 import { ChannelView } from './components/ChannelView'
 import { ConsumerView } from './components/ConsumerView'
@@ -92,6 +93,9 @@ export default function App() {
         <div className="right">
           <Panel title="Detector state" explainKey="detector" onExplain={setExplaining}>
             <DetectorTable devices={state.detector} silenceTimeoutSeconds={state.silenceTimeoutSeconds} />
+          </Panel>
+          <Panel title="Active alerts" explainKey="active" onExplain={setExplaining}>
+            <ActiveAlerts alerts={state.activeAlerts} />
           </Panel>
           <Panel title="Alerts" explainKey="alerts" onExplain={setExplaining} className="alerts-panel">
             <AlertFeed alerts={state.alerts} />

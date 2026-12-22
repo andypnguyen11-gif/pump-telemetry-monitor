@@ -1,4 +1,5 @@
 import type {
+  ActiveAlertDto,
   AlertDto,
   DashboardEvent,
   DeviceDto,
@@ -48,6 +49,8 @@ export interface ScreenState {
   /** Goes up by one per handled message. Components use it to restart their animations. */
   handledCount: number
   detector: DeviceDto[]
+  /** The conditions that hold right now, as of the last handled message. */
+  activeAlerts: ActiveAlertDto[]
   /** Newest first, at most ALERT_HISTORY alerts. */
   alerts: ScreenAlert[]
   stats: StatsDto
@@ -82,6 +85,7 @@ export const initialState: ScreenState = {
   channelDepth: 0,
   handledCount: 0,
   detector: [],
+  activeAlerts: [],
   alerts: [],
   stats: zeroStats,
   shutdownSteps: [],
@@ -137,6 +141,7 @@ function handled(state: ScreenState, event: MessageHandled): ScreenState {
     ...state,
     channelDepth: event.channelDepth,
     detector: event.devices,
+    activeAlerts: event.activeAlerts,
     // A drop is reported from a producer thread and can arrive before or after the handled message that
     // already counts it, so the dropped total never goes down.
     stats: { ...event.stats, readingsDropped: Math.max(event.stats.readingsDropped, state.stats.readingsDropped) },
@@ -209,6 +214,7 @@ export function reduce(state: ScreenState, action: Action): ScreenState {
       return {
         ...freshScreen(true, action.state.running, action.state),
         consumerPaused: action.state.consumerPaused,
+        activeAlerts: action.state.activeAlerts,
         ingest: action.state.ingest,
         demo: action.state.demo,
         ...keepStorage(state),
@@ -225,6 +231,15 @@ export function reduce(state: ScreenState, action: Action): ScreenState {
       return handled(state, action)
     case 'reading-dropped':
       return { ...state, stats: { ...state.stats, readingsDropped: action.droppedTotal } }
+    case 'alert-acknowledged':
+      return {
+        ...state,
+        activeAlerts: state.activeAlerts.map((active) =>
+          active.deviceId === action.deviceId && active.type === action.alertType
+            ? { ...active, acknowledged: true }
+            : active,
+        ),
+      }
     case 'consumer-delay-changed':
       return { ...state, consumerDelayMs: action.milliseconds }
     case 'consumer-pause-changed':

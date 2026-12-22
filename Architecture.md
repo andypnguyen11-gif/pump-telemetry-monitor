@@ -105,8 +105,8 @@ flowchart TB
         end
 
         subgraph alerts["Alerts/"]
-            options["AlertOptions<br/>threshold 100, silence 5 s"]
-            detector["AlertDetector<br/>synchronous, no locks, per-device state in a dictionary,<br/>uses TimeProvider, alert text in the invariant culture"]
+            options["AlertOptions<br/>pressure 100, silence 5 s, vibration, temperature<br/>and flow limits, trend horizon 15 s"]
+            detector["AlertDetector<br/>synchronous, no locks, per-device state in a dictionary:<br/>sequence, silence, limit states, and trends,<br/>uses TimeProvider, alert text in the invariant culture"]
             isink{{"IAlertSink"}}
             consolesink["ConsoleAlertSink"]
         end

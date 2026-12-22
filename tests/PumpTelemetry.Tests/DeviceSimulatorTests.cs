@@ -109,7 +109,7 @@ public class DeviceSimulatorTests
             Assert.InRange(r.Pressure, 73.8, 76.2);
             Assert.InRange(r.Temperature, 44.6, 45.4);
             Assert.InRange(r.Flow, 394.0, 406.0);
-            Assert.InRange(r.Vibration, 0.92, 1.08);
+            Assert.InRange(r.Vibration, 0.96, 1.04);
             Assert.InRange(r.MotorCurrent, 41.58, 42.42);
         });
     }
@@ -209,7 +209,7 @@ public class DeviceSimulatorTests
         clock.Advance(TimeSpan.FromSeconds(15));
         var restarted = simulator.NextReading();
 
-        Assert.InRange(first.Vibration, 0.92, 1.08);
+        Assert.InRange(first.Vibration, 0.96, 1.04);
         Assert.Equal((0.0, 0.0, 0.0), (tripped.Flow, tripped.Vibration, tripped.MotorCurrent));
         Assert.InRange(tripped.Temperature, 99.6, 100.4);
         Assert.InRange(restarted.Flow, 394.0, 406.0);
@@ -252,7 +252,7 @@ public class DeviceSimulatorTests
 
         // Bearing wear leaves pressure and flow alone, so both pumps report the same noisy values.
         Assert.Equal((healthy.Pressure, healthy.Flow), (worn.Pressure, worn.Flow));
-        Assert.InRange(worn.Vibration, 2.76, 3.25);
+        Assert.InRange(worn.Vibration, 2.88, 3.13);
     }
 
     [Fact]

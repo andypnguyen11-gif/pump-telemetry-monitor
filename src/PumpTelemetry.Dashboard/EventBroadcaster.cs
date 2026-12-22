@@ -18,6 +18,8 @@ public sealed class EventBroadcaster(TimeProvider timeProvider) : IPipelineObser
 
     private readonly ConcurrentDictionary<Guid, Channel<string>> _clients = new();
 
+    private readonly AlertAcknowledgements _acknowledgements = new();
+
     private long _dropped;
     private int _consumerDelayMilliseconds;
     private CancellationTokenSource _delayChanged = new();
@@ -73,6 +75,21 @@ public sealed class EventBroadcaster(TimeProvider timeProvider) : IPipelineObser
         return true;
     }
 
+    /// <summary>The active alerts as of the last handled message, each marked with whether it is acknowledged.</summary>
+    public IReadOnlyList<ActiveAlertDto> ActiveAlerts => _acknowledgements.Current;
+
+    /// <summary>Acknowledges an active alert and publishes that. False when that alert is not active.</summary>
+    public bool AcknowledgeAlert(string deviceId, AlertType type)
+    {
+        if (!_acknowledgements.Acknowledge(deviceId, type))
+        {
+            return false;
+        }
+
+        Publish(new AlertAcknowledged(deviceId, type));
+        return true;
+    }
+
     public Subscription Subscribe()
     {
         // The same idea as the pipeline's own channel: a browser tab that stops reading loses its oldest
@@ -93,6 +110,7 @@ public sealed class EventBroadcaster(TimeProvider timeProvider) : IPipelineObser
         if (dashboardEvent is RunStarted)
         {
             Interlocked.Exchange(ref _dropped, 0);
+            _acknowledgements.Clear();
         }
 
         // Serialized as its own type, not as DashboardEvent, so the properties of the specific event are written.
@@ -166,10 +184,11 @@ public sealed class EventBroadcaster(TimeProvider timeProvider) : IPipelineObser
                     reading.SequenceNumber),
             // How long the message sat in the channel: from when it was written to now.
             timeProvider.GetElapsedTime(stamp).TotalMilliseconds,
-            handled.Alerts.Select(a => new AlertDto(a.Type, a.DeviceId, a.Timestamp, a.Detail)).ToList(),
+            handled.Alerts.Select(AlertDto.From).ToList(),
             handled.Devices
                 .Select(d => new DeviceDto(d.DeviceId, d.HighestSequence, d.QuietFor.TotalSeconds, d.SilenceAlerted))
                 .ToList(),
+            _acknowledgements.Update(handled.ActiveAlerts),
             handled.ChannelDepth,
             StatsDto.From(handled.Stats));
     }

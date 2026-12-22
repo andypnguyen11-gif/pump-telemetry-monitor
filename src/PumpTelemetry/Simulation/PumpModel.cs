@@ -34,7 +34,7 @@ public static class PumpModel
         DeviceFault.BearingWear => TimeSpan.FromSeconds(70),
         DeviceFault.Cavitation => TimeSpan.FromSeconds(45),
         DeviceFault.BlockedDischarge => TimeSpan.FromSeconds(35),
-        DeviceFault.DryRun => TimeSpan.FromSeconds(45),
+        DeviceFault.DryRun => TimeSpan.FromSeconds(47),
         _ => null,
     };
 
@@ -118,7 +118,7 @@ public static class PumpModel
     // far less than usual. The parts that the water used to cool heat up. Tripped on temperature.
     private static PumpSignals DryRun(PumpSpec spec, double t)
     {
-        const double TripAt = 40.0;
+        const double TripAt = 42.0;
         const double DryAt = 4.0;
         const double DegreesPerSecond = 1.4;
         if (t >= TripAt)
@@ -131,7 +131,7 @@ public static class PumpModel
         return Running(
             spec,
             suctionLoss: dry,
-            vibration: HealthyVibration + (2.5 * dry),
+            vibration: HealthyVibration + (1.5 * dry),
             temperature: HealthyTemperature + (DegreesPerSecond * Math.Max(0.0, t - DryAt)),
             load: 1.0 - (0.3 * dry));
     }
