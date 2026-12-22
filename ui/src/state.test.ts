@@ -80,6 +80,7 @@ describe('reduce', () => {
       alerts: [],
       stats: zeroStats,
       shutdownSteps: [],
+      ingest: 'simulator',
     })
   })
 
