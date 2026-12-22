@@ -1,0 +1,8 @@
+{
+  "name": "pump-telemetry-railway-config",
+  "private": true,
+  "description": "Only what `railway config` needs to read railway.ts. Nothing here ships in the app.",
+  "devDependencies": {
+    "railway": "^3.26.0"
+  }
+}

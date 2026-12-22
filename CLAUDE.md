@@ -19,12 +19,13 @@ It has two layers, and they follow different rules:
 - `Architecture.md` shows the components, the runtime flow, and the shutdown order.
 - `docs/performance.md` has measured throughput and latency, and how to reproduce them.
 - `Tasks.md` is the build checklist, grouped by pull request.
+- `docs/learning-ui.md` describes the page. `.railway/railway.ts` configures the public demo on Railway; preview a change to it with `railway config plan` before `railway config apply`, because a variable missing from the file is deleted from the service.
 - `PRD.md` and `DECISIONS.md` are local planning notes. They are gitignored and may not exist in a clone.
 
 ## Tech stack
 
 - .NET 10, C#, nullable reference types on, warnings as errors
-- Console app with a plain `Main`: no Generic Host, no dependency injection container
+- The core is a console app with a plain `Main`: no Generic Host, no dependency injection container. The host is ASP.NET Core and uses both
 - `System.Threading.Channels`, `Task`, `CancellationTokenSource`, `PeriodicTimer`, `TimeProvider` (all built in)
 - xUnit with its built-in `Assert`
 - In the host only: Npgsql for Postgres, and OpenTelemetry to send metrics over OTLP
@@ -110,7 +111,7 @@ Every change ships with tests. A change without tests is not done.
 ## Workflow
 
 1. Read this file, `Architecture.md`, and the relevant section of `Tasks.md` before starting.
-2. Work on a feature branch, one pull request per task group in `Tasks.md`. Never commit directly to the default branch.
+2. Work on a feature branch, one pull request per task group in `Tasks.md`. Never commit directly to the default branch. Merge only when every CI check on the pull request has passed.
 3. Write the tests first or alongside the code.
 4. Run the build and the tests, and fix any failure.
 5. Update `README.md`, `Architecture.md`, `Tasks.md`, and this file in the same change when behavior, structure, or commands change.
@@ -119,7 +120,8 @@ Every change ships with tests. A change without tests is not done.
 ## Definition of done
 
 - [ ] `dotnet build` has zero warnings
-- [ ] `dotnet test` passes with no real delays
+- [ ] `dotnet test` passes with no real delays, and the UI's `npm test`, `npm run build`, and `npm run lint` pass when `ui/` changed
+- [ ] CI is green on the pull request
 - [ ] Tests added or updated for the change
 - [ ] The architecture rules above still hold
 - [ ] Relevant `.md` files updated

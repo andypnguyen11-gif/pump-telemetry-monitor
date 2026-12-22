@@ -62,6 +62,18 @@ pump-telemetry-monitor/
 - [x] PR 9: Second review fixes (20 min)
 - [x] PR 10: Silence measured between receive stamps (30 min)
 
+Beyond the core (each is described under "Beyond the core" at the end):
+
+- [x] PR 11: Learning UI and dashboard host
+- [x] PR 12: CI with GitHub Actions
+- [x] PR 13: Container image and Compose
+- [x] PR 14: Postgres storage
+- [x] PR 15: Metrics and Grafana
+- [x] PR 16: MQTT ingest
+- [x] PR 17: Load test and performance numbers
+- [x] PR 18: Demo mode and narrow screen layout
+- [x] PR 19: Railway deployment and documentation
+
 Estimated total: 5 hours.
 
 ## PR 1: Project scaffold
@@ -340,3 +352,22 @@ Goal: a consumer that falls behind, for example while console output is paused, 
   - Edit: `CLAUDE.md`
 
 Done when: the new tests pass and every earlier test still passes.
+
+## Beyond the core
+
+PRs 1 to 10 built the core console app, and the estimate above covers only those. The PRs below turned it into a deployed service. The file structure at the top of this document describes the core only; `README.md` and `Architecture.md` describe the whole.
+
+One rule held for all of them: the core keeps its rule of no database, network, or settings, and everything new is an adapter in a host project.
+
+- [x] **PR 11: Learning UI and dashboard host.** `src/PumpTelemetry.Dashboard` runs the pipeline behind a web server and streams events to a React page in `ui/`. The core gained an optional observer, a snapshot of detector state, shutdown step reporting, and one-off fault requests.
+- [x] **PR 12: CI.** `.github/workflows/ci.yml` builds, checks formatting, runs the .NET and UI tests, and builds the container images.
+- [x] **PR 13: Container image and Compose.** `Dockerfile`, `compose.yaml`, `HostSettings` (reads `PORT`), `/healthz`, and a probe mode for the container health check.
+- [x] **PR 14: Postgres storage.** `Storage/TelemetryStore`, `StorageWriter`, `RetentionJob`, and `tests/PumpTelemetry.IntegrationTests` with Testcontainers. The page shows stored alert history and a Storage panel.
+- [x] **PR 15: Metrics.** `Metrics/PipelineMetrics`, OTLP export, and Prometheus and Grafana in Compose with a provisioned dashboard under `ops/`.
+- [x] **PR 16: MQTT ingest.** The core accepts any `TelemetryProducer`. `src/PumpTelemetry.Mqtt` holds the contract, subscriber, and publisher; `src/PumpTelemetry.Devices` runs the pumps as their own process; `IReadingSource` lets the session use either source.
+- [x] **PR 17: Load test.** `src/PumpTelemetry.LoadTest` and `docs/performance.md`. Its first run found the storage writer lingering with a full batch waiting, which was fixed starting from a failing test.
+- [x] **PR 18: Demo mode.** `DemoGuard`, a rate limit on the controls, a notice on the page, and a one column layout for narrow screens.
+- [x] **PR 19: Deployment and documentation.** `.railway/railway.ts`, the live link, and this pass over the documents.
+
+Done when, for each: `dotnet build` has no warnings, `dotnet test` and the UI tests pass, CI is green on the pull request, and the documents match the code.
+
