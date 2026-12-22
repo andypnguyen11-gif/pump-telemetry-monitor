@@ -1,5 +1,9 @@
 using System.Text.Json;
 using Npgsql;
+using OpenTelemetry.Exporter;
+using OpenTelemetry.Metrics;
+using OpenTelemetry.Resources;
+using PumpTelemetry.Dashboard.Metrics;
 using PumpTelemetry.Dashboard.Storage;
 using PumpTelemetry.Pipeline;
 using PumpTelemetry.Simulation;
@@ -59,7 +63,9 @@ public static class DashboardHost
         builder.Services.AddSingleton(services => new MonitorSession(
             services.GetRequiredService<EventBroadcaster>(),
             services.GetRequiredService<TimeProvider>(),
-            observers: storage.Writer is null ? [] : [storage.Writer]));
+            observers: [.. Observers(storage, services.GetRequiredService<PipelineMetrics>())]));
+        builder.Services.AddSingleton(services => new PipelineMetrics(services.GetRequiredService<TimeProvider>(), storage.Writer));
+        AddMetricsExport(builder.Services, settings);
         builder.Services.ConfigureHttpJsonOptions(options =>
         {
             foreach (var converter in DashboardJson.Options.Converters)
@@ -84,6 +90,36 @@ public static class DashboardHost
         app.Lifetime.ApplicationStopping.Register(() => session.StopAsync().GetAwaiter().GetResult());
 
         return app;
+    }
+
+    private static IEnumerable<IPipelineObserver> Observers(StorageFeature storage, PipelineMetrics metrics)
+    {
+        yield return metrics;
+        if (storage.Writer is not null)
+        {
+            yield return storage.Writer;
+        }
+    }
+
+    // The metrics are always recorded, which costs next to nothing. They are only sent somewhere when
+    // the host is told where, as OTLP over HTTP. Prometheus accepts that directly.
+    private static void AddMetricsExport(IServiceCollection services, HostSettings settings)
+    {
+        if (settings.MetricsEndpoint is null)
+        {
+            return;
+        }
+
+        services.AddOpenTelemetry()
+            .ConfigureResource(resource => resource.AddService("pump-telemetry"))
+            .WithMetrics(metrics => metrics
+                .AddMeter(PipelineMetrics.MeterName)
+                .AddOtlpExporter((exporter, reader) =>
+                {
+                    exporter.Endpoint = settings.MetricsEndpoint;
+                    exporter.Protocol = OtlpExportProtocol.HttpProtobuf;
+                    reader.PeriodicExportingMetricReaderOptions.ExportIntervalMilliseconds = 5_000;
+                }));
     }
 
     // With no database configured the host runs exactly as before and stores nothing.

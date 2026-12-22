@@ -63,4 +63,23 @@ public class HostSettingsTests
 
         Assert.Equal($"RETENTION_HOURS must be a whole number of 1 or more, but was '{hours}'.", error.Message);
     }
+
+    [Fact]
+    public void Metrics_are_sent_nowhere_unless_an_address_is_given()
+    {
+        var unset = HostSettings.From(Environment());
+        var set = HostSettings.From(Environment(("OTEL_EXPORTER_OTLP_METRICS_ENDPOINT", "http://prometheus:9090/api/v1/otlp/v1/metrics")));
+
+        Assert.Null(unset.MetricsEndpoint);
+        Assert.Equal(new Uri("http://prometheus:9090/api/v1/otlp/v1/metrics"), set.MetricsEndpoint);
+    }
+
+    [Fact]
+    public void A_metrics_address_that_is_not_a_full_address_is_refused()
+    {
+        var error = Assert.Throws<InvalidOperationException>(
+            () => HostSettings.From(Environment(("OTEL_EXPORTER_OTLP_METRICS_ENDPOINT", "prometheus"))));
+
+        Assert.Equal("OTEL_EXPORTER_OTLP_METRICS_ENDPOINT must be a full address, but was 'prometheus'.", error.Message);
+    }
 }

@@ -25,7 +25,7 @@ It has two layers, and they follow different rules:
 - Console app with a plain `Main`: no Generic Host, no dependency injection container
 - `System.Threading.Channels`, `Task`, `CancellationTokenSource`, `PeriodicTimer`, `TimeProvider` (all built in)
 - xUnit with its built-in `Assert`
-- In the host only: Npgsql for Postgres
+- In the host only: Npgsql for Postgres, and OpenTelemetry to send metrics over OTLP
 - In the integration tests only: Testcontainers, which starts a real Postgres in Docker
 - `Microsoft.Extensions.TimeProvider.Testing` (`FakeTimeProvider`) in the test project only
 
@@ -67,6 +67,7 @@ Data flows one way: device simulators and the silence watchdog write to one chan
 - **The pipeline never waits for the outside world.** An adapter that does I/O takes its work through its own bounded queue and does the I/O on its own loop, the way `StorageWriter` does. A slow or unreachable database may cost stored rows, which are counted, but never slows the consumer or holds back an alert.
 - **Writes are safe to repeat.** A stored reading is keyed on device, time, and sequence number, and inserts skip rows that exist, so a batch can be retried.
 - **The host runs without its extras.** With no `DATABASE_URL` nothing is stored and everything else works.
+- **Metrics are recorded with the built in meters.** `PipelineMetrics` uses `System.Diagnostics.Metrics` and knows nothing about where the numbers go. OpenTelemetry is set up in one place, `DashboardHost`, and only when `OTEL_EXPORTER_OTLP_METRICS_ENDPOINT` is set.
 - **Stored data has a lifetime.** `RetentionJob` deletes rows older than `RETENTION_HOURS` (default 24).
 
 ## Alert behavior
