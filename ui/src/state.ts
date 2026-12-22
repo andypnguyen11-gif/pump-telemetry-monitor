@@ -50,6 +50,8 @@ export interface ScreenState {
   stats: StatsDto
   shutdownSteps: ShutdownStep[]
   failure?: string
+  /** Where the host takes its readings from. It is fixed for as long as the host runs. */
+  ingest: 'simulator' | 'mqtt'
   /** What the host last said about its database. Undefined until the first answer. */
   storage?: StorageDto
 }
@@ -78,6 +80,7 @@ export const initialState: ScreenState = {
   alerts: [],
   stats: zeroStats,
   shutdownSteps: [],
+  ingest: 'simulator',
 }
 
 interface Settings {
@@ -199,6 +202,7 @@ export function reduce(state: ScreenState, action: Action): ScreenState {
       return {
         ...freshScreen(true, action.state.running, action.state),
         consumerPaused: action.state.consumerPaused,
+        ingest: action.state.ingest,
         ...keepStorage(state),
       }
     case 'disconnected':
@@ -208,7 +212,7 @@ export function reduce(state: ScreenState, action: Action): ScreenState {
     case 'storage':
       return { ...state, storage: action.storage }
     case 'run-started':
-      return { ...freshScreen(state.connected, true, action), ...keepStorage(state) }
+      return { ...freshScreen(state.connected, true, action), ingest: state.ingest, ...keepStorage(state) }
     case 'message-handled':
       return handled(state, action)
     case 'reading-dropped':

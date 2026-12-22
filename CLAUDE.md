@@ -13,6 +13,7 @@ Pump Telemetry Monitor watches telemetry from four pumps and raises an alert whe
 It has two layers, and they follow different rules:
 
 - **The core** (`src/PumpTelemetry`) is a small console app and library: simulators, one channel, one consumer, the alert detector. It has no UI, database, network call, authentication, or configuration system, and none should be added to it. The goal is a small, correct design that is easy to read and explain.
+- **The MQTT adapter** (`src/PumpTelemetry.Mqtt`) and **the device process** (`src/PumpTelemetry.Devices`) let the pumps run as a separate program that publishes readings to a broker. They are optional: with `INGEST` unset the pumps are simulated in process and no broker is needed.
 - **The host** (`src/PumpTelemetry.Dashboard`) runs the same pipeline behind a web server and adds what a deployed service needs: a browser page, settings from environment variables, and a container image. Anything that talks to the outside world lives here, as an adapter plugged into the core through `IAlertSink`, `IPipelineObserver`, or the list of producers. The core never references the host.
 
 - `Architecture.md` shows the components, the runtime flow, and the shutdown order.
@@ -26,6 +27,7 @@ It has two layers, and they follow different rules:
 - `System.Threading.Channels`, `Task`, `CancellationTokenSource`, `PeriodicTimer`, `TimeProvider` (all built in)
 - xUnit with its built-in `Assert`
 - In the host only: Npgsql for Postgres, and OpenTelemetry to send metrics over OTLP
+- In the MQTT adapter only: MQTTnet
 - In the integration tests only: Testcontainers, which starts a real Postgres in Docker
 - `Microsoft.Extensions.TimeProvider.Testing` (`FakeTimeProvider`) in the test project only
 
@@ -41,6 +43,7 @@ It has two layers, and they follow different rules:
 | Format | `dotnet format` |
 | Run the dashboard host | `dotnet run --project src/PumpTelemetry.Dashboard` |
 | Run everything in containers | `docker compose up --build` |
+| Run the pumps as their own process (needs a broker on localhost:1883) | `dotnet run --project src/PumpTelemetry.Devices` |
 
 ## Architecture rules
 
@@ -67,6 +70,8 @@ Data flows one way: device simulators and the silence watchdog write to one chan
 - **The pipeline never waits for the outside world.** An adapter that does I/O takes its work through its own bounded queue and does the I/O on its own loop, the way `StorageWriter` does. A slow or unreachable database may cost stored rows, which are counted, but never slows the consumer or holds back an alert.
 - **Writes are safe to repeat.** A stored reading is keyed on device, time, and sequence number, and inserts skip rows that exist, so a batch can be retried.
 - **The host runs without its extras.** With no `DATABASE_URL` nothing is stored and everything else works.
+- **Readings from outside are one more producer.** `MqttReadingSource` writes each reading it receives to the channel with `TryWrite` and stamps it on arrival, so every architecture rule about producers still holds. A payload is validated before it is trusted, and a bad one is counted and skipped.
+- **Delivery is at least once.** A duplicate reading is reported as out of order by the detector and stored once.
 - **Metrics are recorded with the built in meters.** `PipelineMetrics` uses `System.Diagnostics.Metrics` and knows nothing about where the numbers go. OpenTelemetry is set up in one place, `DashboardHost`, and only when `OTEL_EXPORTER_OTLP_METRICS_ENDPOINT` is set.
 - **Stored data has a lifetime.** `RetentionJob` deletes rows older than `RETENTION_HOURS` (default 24).
 

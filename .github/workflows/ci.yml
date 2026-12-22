@@ -46,8 +46,9 @@ jobs:
       - run: npm run build
 
   image:
-    name: Build the container image
+    name: Build the container images
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - run: docker build -t pump-telemetry .
+      - run: docker build --target devices -t pump-telemetry-devices .

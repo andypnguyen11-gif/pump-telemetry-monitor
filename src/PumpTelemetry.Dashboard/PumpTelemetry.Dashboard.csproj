@@ -9,6 +9,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\PumpTelemetry\PumpTelemetry.csproj" />
+    <ProjectReference Include="..\PumpTelemetry.Mqtt\PumpTelemetry.Mqtt.csproj" />
   </ItemGroup>
 
   <ItemGroup>

@@ -1,4 +1,5 @@
 using PumpTelemetry.Dashboard;
+using PumpTelemetry.Mqtt;
 
 namespace PumpTelemetry.Tests;
 
@@ -81,5 +82,48 @@ public class HostSettingsTests
             () => HostSettings.From(Environment(("OTEL_EXPORTER_OTLP_METRICS_ENDPOINT", "prometheus"))));
 
         Assert.Equal("OTEL_EXPORTER_OTLP_METRICS_ENDPOINT must be a full address, but was 'prometheus'.", error.Message);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("simulator")]
+    public void Devices_are_simulated_inside_the_host_unless_mqtt_is_asked_for(string? ingest)
+    {
+        var settings = HostSettings.From(name => name == "INGEST" ? ingest : null);
+
+        Assert.Null(settings.Mqtt);
+    }
+
+    [Fact]
+    public void Mqtt_ingest_defaults_to_a_broker_on_this_machine()
+    {
+        var settings = HostSettings.From(Environment(("INGEST", "mqtt")));
+
+        Assert.Equal(new MqttEndpoint("localhost", 1883), settings.Mqtt);
+    }
+
+    [Fact]
+    public void The_broker_address_comes_from_the_environment()
+    {
+        var settings = HostSettings.From(Environment(("INGEST", "mqtt"), ("MQTT_HOST", "mosquitto"), ("MQTT_PORT", "1884")));
+
+        Assert.Equal(new MqttEndpoint("mosquitto", 1884), settings.Mqtt);
+    }
+
+    [Fact]
+    public void An_unknown_ingest_mode_is_refused()
+    {
+        var error = Assert.Throws<InvalidOperationException>(() => HostSettings.From(Environment(("INGEST", "kafka"))));
+
+        Assert.Equal("INGEST must be 'simulator' or 'mqtt', but was 'kafka'.", error.Message);
+    }
+
+    [Fact]
+    public void A_broker_port_that_is_not_a_valid_number_is_refused()
+    {
+        var error = Assert.Throws<InvalidOperationException>(
+            () => HostSettings.From(Environment(("INGEST", "mqtt"), ("MQTT_PORT", "many"))));
+
+        Assert.Equal("MQTT_PORT must be a number from 1 to 65535, but was 'many'.", error.Message);
     }
 }

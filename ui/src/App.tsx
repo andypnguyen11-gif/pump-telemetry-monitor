@@ -48,6 +48,11 @@ export default function App() {
 
       <main className="pipeline">
         <Panel title="Producers" explainKey="pumps" onExplain={setExplaining} className="producers">
+          {state.ingest === 'mqtt' && (
+            <p className="muted ingest-note">
+              These pumps run as a separate process. Their readings arrive through an MQTT broker.
+            </p>
+          )}
           {state.pumps.map((pump) => (
             <PumpCard key={pump.deviceId} pump={pump} pressureThreshold={state.pressureThreshold} running={state.running} />
           ))}

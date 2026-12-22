@@ -9,6 +9,9 @@ public enum FaultResult
     Accepted,
     UnknownDevice,
     NotRunning,
+
+    /// <summary>The devices cannot be reached right now, so the request went nowhere.</summary>
+    Unavailable,
 }
 
 public sealed record SessionState(
@@ -18,7 +21,8 @@ public sealed record SessionState(
     double SilenceTimeoutSeconds,
     int Capacity,
     int ConsumerDelayMs,
-    bool ConsumerPaused);
+    bool ConsumerPaused,
+    string Ingest);
 
 /// <summary>
 /// Owns one run of the pipeline at a time and the controls the browser can use on it. The run itself is
@@ -28,7 +32,8 @@ public sealed class MonitorSession(
     EventBroadcaster broadcaster,
     TimeProvider timeProvider,
     IReadOnlyList<DeviceProfile>? devices = null,
-    IReadOnlyList<IPipelineObserver>? observers = null)
+    IReadOnlyList<IPipelineObserver>? observers = null,
+    Func<IReadingSource>? createSource = null)
 {
     // Small on purpose: with a slowed consumer the channel fills, and starts dropping, within seconds.
     public const int ChannelCapacity = 50;
@@ -38,6 +43,10 @@ public sealed class MonitorSession(
     private readonly IReadOnlyList<DeviceProfile> _devices = devices ?? Program.DefaultDevices;
     private readonly AlertOptions _options = new();
 
+    // A new source for every run, because a source is used up once its producers have been cancelled.
+    private readonly Func<IReadingSource> _createSource =
+        createSource ?? (() => new SimulatorSource(devices ?? Program.DefaultDevices, timeProvider));
+
     // The broadcaster goes last because it is the one that can hold the consumer. By then every other
     // observer has already been told about the message the consumer is held on.
     private readonly IPipelineObserver _observer =
@@ -45,6 +54,7 @@ public sealed class MonitorSession(
 
     // Web requests arrive on several threads, so starting, stopping, and looking up the current run
     // happen under this lock. The pipeline inside the run still needs none.
+    private readonly string _ingest = createSource is null ? "simulator" : "mqtt";
     private readonly Lock _gate = new();
     private Run? _run;
 
@@ -57,8 +67,7 @@ public sealed class MonitorSession(
                 return false;
             }
 
-            var simulators = _devices.Select(device => new DeviceSimulator(device, timeProvider)).ToList();
-            var run = new Run(simulators, new CancellationTokenSource());
+            var run = new Run(_createSource(), new CancellationTokenSource());
             _run = run;
 
             // A paused consumer never finishes, and every way a run ends waits for it: a stop, and a run
@@ -102,8 +111,9 @@ public sealed class MonitorSession(
         return true;
     }
 
-    public FaultResult RequestFault(string deviceId, DeviceFault fault)
+    public async Task<FaultResult> RequestFaultAsync(string deviceId, DeviceFault fault)
     {
+        IReadingSource source;
         lock (_gate)
         {
             if (_run is null)
@@ -111,16 +121,22 @@ public sealed class MonitorSession(
                 return FaultResult.NotRunning;
             }
 
-            var simulator = _run.Simulators.FirstOrDefault(s => s.DeviceId == deviceId);
-            if (simulator is null)
+            if (_devices.All(device => device.DeviceId != deviceId))
             {
                 return FaultResult.UnknownDevice;
             }
 
-            simulator.RequestFault(fault);
-            broadcaster.Publish(new FaultRequested(deviceId, fault));
-            return FaultResult.Accepted;
+            source = _run.Source;
         }
+
+        // Outside the lock: a source that reaches its devices over a network takes a moment to answer.
+        if (!await source.RequestFaultAsync(deviceId, fault))
+        {
+            return FaultResult.Unavailable;
+        }
+
+        broadcaster.Publish(new FaultRequested(deviceId, fault));
+        return FaultResult.Accepted;
     }
 
     /// <summary>False when the value is outside 0 to <see cref="MaxConsumerDelayMilliseconds"/>.</summary>
@@ -165,7 +181,8 @@ public sealed class MonitorSession(
                 _options.SilenceTimeout.TotalSeconds,
                 ChannelCapacity,
                 broadcaster.ConsumerDelayMilliseconds,
-                broadcaster.ConsumerPaused);
+                broadcaster.ConsumerPaused,
+                _ingest);
         }
     }
 
@@ -189,7 +206,7 @@ public sealed class MonitorSession(
         try
         {
             var totals = await Program.RunAsync(
-                run.Simulators,
+                run.Source.Producers,
                 new ConsoleAlertSink(),
                 timeProvider,
                 run.Shutdown,
@@ -210,12 +227,13 @@ public sealed class MonitorSession(
         }
 
         run.Shutdown.Dispose();
+        await run.Source.DisposeAsync();
         broadcaster.Publish(new RunStopped(stats, failure));
     }
 
-    private sealed class Run(IReadOnlyList<DeviceSimulator> simulators, CancellationTokenSource shutdown)
+    private sealed class Run(IReadingSource source, CancellationTokenSource shutdown)
     {
-        public IReadOnlyList<DeviceSimulator> Simulators { get; } = simulators;
+        public IReadingSource Source { get; } = source;
 
         public CancellationTokenSource Shutdown { get; } = shutdown;
 

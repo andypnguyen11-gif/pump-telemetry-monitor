@@ -10,14 +10,35 @@ services:
     environment:
       DATABASE_URL: postgresql://pump:pump@postgres:5432/telemetry
       OTEL_EXPORTER_OTLP_METRICS_ENDPOINT: http://prometheus:9090/api/v1/otlp/v1/metrics
+      # Readings come from the devices service through the broker. Remove these two lines (and the
+      # devices and mosquitto services) to simulate the pumps inside the app instead.
+      INGEST: mqtt
+      MQTT_HOST: mosquitto
     depends_on:
       postgres:
         condition: service_healthy
+      mosquitto:
+        condition: service_started
     healthcheck:
       test: ["CMD", "dotnet", "PumpTelemetry.Dashboard.dll", "--healthcheck"]
       interval: 10s
       timeout: 5s
       retries: 5
+
+  # The four pumps as their own process, publishing readings to the broker.
+  devices:
+    build:
+      context: .
+      target: devices
+    environment:
+      MQTT_HOST: mosquitto
+    depends_on:
+      - mosquitto
+
+  # The MQTT broker between the devices and the app. It accepts anyone: this setup is for a laptop only.
+  mosquitto:
+    image: eclipse-mosquitto:2
+    command: mosquitto -c /mosquitto-no-auth.conf
 
   postgres:
     image: postgres:17-alpine

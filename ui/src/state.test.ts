@@ -19,6 +19,7 @@ const serverState: ServerState = {
   capacity: 50,
   consumerDelayMs: 0,
   consumerPaused: false,
+  ingest: 'simulator',
 }
 
 const zeroStats: StatsDto = { readingsProcessed: 0, alertsRaised: 0, readingsDropped: 0, messagesFailed: 0 }
@@ -337,6 +338,21 @@ describe('alert history and storage', () => {
 
     expect(state.alerts[0].pressure).toBe(130)
     expect(isSeverePressure(state.alerts[0])).toBe(true)
+  })
+
+  it('remembers where readings come from when a new run resets the rest of the screen', () => {
+    const overMqtt = reduce(initialState, { type: 'server-state', state: { ...serverState, ingest: 'mqtt' } })
+
+    const state = reduce(overMqtt, {
+      type: 'run-started',
+      devices: ['pump-1'],
+      pressureThreshold: 100,
+      silenceTimeoutSeconds: 5,
+      capacity: 50,
+      consumerDelayMs: 0,
+    })
+
+    expect(state.ingest).toBe('mqtt')
   })
 
   it('keeps what is known about storage when a new run resets the rest of the screen', () => {
