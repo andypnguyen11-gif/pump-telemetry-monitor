@@ -4,13 +4,16 @@ Guidance for AI assistants and humans working in the Pump Telemetry Monitor repo
 
 ## Project overview
 
-Pump Telemetry Monitor is a small C# console application. It simulates telemetry from four pumps and prints an alert when a reading looks abnormal:
+Pump Telemetry Monitor watches telemetry from four pumps and raises an alert when a reading looks abnormal:
 
 - pressure above a threshold
 - a sequence number that arrives out of order
 - a device that has been silent for more than 5 seconds
 
-It is one process. There is no UI, database, network call, authentication, or configuration system, and none should be added. The goal is a small, correct design that is easy to read and explain.
+It has two layers, and they follow different rules:
+
+- **The core** (`src/PumpTelemetry`) is a small console app and library: simulators, one channel, one consumer, the alert detector. It has no UI, database, network call, authentication, or configuration system, and none should be added to it. The goal is a small, correct design that is easy to read and explain.
+- **The host** (`src/PumpTelemetry.Dashboard`) runs the same pipeline behind a web server and adds what a deployed service needs: a browser page, settings from environment variables, and a container image. Anything that talks to the outside world lives here, as an adapter plugged into the core through `IAlertSink`, `IPipelineObserver`, or the list of producers. The core never references the host.
 
 - `Architecture.md` shows the components, the runtime flow, and the shutdown order.
 - `Tasks.md` is the build checklist, grouped by pull request.
@@ -33,8 +36,12 @@ It is one process. There is no UI, database, network call, authentication, or co
 | Run all tests | `dotnet test` |
 | Run one test class | `dotnet test --filter "FullyQualifiedName~AlertDetectorTests"` |
 | Format | `dotnet format` |
+| Run the dashboard host | `dotnet run --project src/PumpTelemetry.Dashboard` |
+| Run everything in containers | `docker compose up --build` |
 
 ## Architecture rules
+
+These rules are about the core. The host is called from several threads (web requests, the consumer, producers), so it may use locks and concurrent collections where it says why.
 
 Data flows one way: device simulators and the silence watchdog write to one channel, a single consumer reads it, the consumer calls the alert detector, and alerts go to a sink.
 
@@ -49,7 +56,7 @@ Data flows one way: device simulators and the silence watchdog write to one chan
 - **Time comes from `TimeProvider`.** Use `DateTimeOffset` in UTC from `TimeProvider.GetUtcNow()` for a time of day, such as the timestamp on a reading or an alert. Measure elapsed time with `TimeProvider.GetTimestamp()` and `GetElapsedTime()`, because the time of day can jump when the system clock is corrected. Never use `DateTime.Now`.
 - **Randomness is per device.** Each simulator owns one seeded `Random`. `Random` is not thread safe, and seeds keep runs repeatable.
 - **Alert text uses the invariant culture.** Format numbers in alert details with `string.Create(CultureInfo.InvariantCulture, ...)`, so output and exact-match tests do not depend on the machine's regional settings.
-- **Settings live in code.** Thresholds and timeouts are defaults on `AlertOptions`. Do not add config files or command line parsing.
+- **Settings live in code.** Thresholds and timeouts are defaults on `AlertOptions`. Do not add config files or command line parsing to the core. The host reads its own settings (such as `PORT`) from environment variables, in one place: `HostSettings`.
 - **Interfaces need a reason.** `IAlertSink` exists so tests can collect alerts. Do not add an interface that has only one implementation and no test that needs it.
 
 ## Alert behavior
@@ -77,7 +84,7 @@ Every change ships with tests. A change without tests is not done.
 - Records for immutable messages (`TelemetryReading`, `TelemetryMessage`, `Alert`).
 - Names match the domain: device, reading, alert, threshold, tick.
 - Small, focused classes. No dead code, commented out code, or unexplained TODOs.
-- Add no NuGet packages to the app project. New test packages need a stated reason.
+- Add no NuGet packages to the core project. A package in the host or in a test project needs a stated reason.
 - Never commit secrets.
 
 ## Workflow

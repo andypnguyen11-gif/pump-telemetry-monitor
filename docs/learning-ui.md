@@ -2,7 +2,7 @@
 
 A browser page that shows Pump Telemetry Monitor running, so you can watch the pipeline work and see why it is built the way it is. It runs the same code as the console app: the same simulators, channel, consumer, detector, and shutdown order.
 
-This lives on the local branch `learning-ui`. It is a study branch and is not meant to be merged. On this branch only, the project rule "no UI" is set aside on purpose.
+The page and the host that serves it are separate from the core app. The core keeps its rule of no UI, network, or database; the host is where those live.
 
 ## Run it
 
@@ -16,6 +16,12 @@ dotnet run --project src/PumpTelemetry.Dashboard
 cd ui
 npm install      # first time only
 npm run dev      # then open http://localhost:5173
+```
+
+Or run it in a container, which needs only Docker:
+
+```bash
+docker compose up --build   # then open http://localhost:8080
 ```
 
 Press Ctrl+C in each terminal to stop. The first terminal prints the same alert lines the console app prints.

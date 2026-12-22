@@ -1,0 +1,11 @@
+# docker compose up --build, then open http://localhost:8080
+services:
+  app:
+    build: .
+    ports:
+      - "8080:8080"
+    healthcheck:
+      test: ["CMD", "dotnet", "PumpTelemetry.Dashboard.dll", "--healthcheck"]
+      interval: 10s
+      timeout: 5s
+      retries: 5

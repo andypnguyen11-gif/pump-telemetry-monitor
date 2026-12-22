@@ -1,0 +1,71 @@
+using System.Net;
+using System.Text.Json;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Hosting.Server;
+using Microsoft.AspNetCore.Hosting.Server.Features;
+using Microsoft.Extensions.DependencyInjection;
+using PumpTelemetry.Dashboard;
+
+namespace PumpTelemetry.Tests;
+
+public class DashboardHostTests
+{
+    private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(10);
+
+    /// <summary>Starts the real host on a free local port and returns it with a client pointed at it.</summary>
+    internal static async Task<(WebApplication App, HttpClient Client)> StartAsync(HostSettings? settings = null)
+    {
+        var app = DashboardHost.Build([], (settings ?? new HostSettings()) with { Url = "http://127.0.0.1:0" });
+        await app.StartAsync().WaitAsync(Timeout);
+
+        var address = app.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.First();
+        return (app, new HttpClient { BaseAddress = new Uri(address), Timeout = Timeout });
+    }
+
+    [Fact]
+    public async Task The_health_check_answers_and_reports_the_run()
+    {
+        var (app, client) = await StartAsync();
+        await using (app)
+        using (client)
+        {
+            var response = await client.GetAsync("/healthz");
+            var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync()).RootElement;
+
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+            Assert.Equal("ok", body.GetProperty("status").GetString());
+            Assert.True(body.GetProperty("running").GetBoolean());
+        }
+    }
+
+    [Fact]
+    public async Task The_probe_passes_while_the_host_runs_and_fails_once_it_has_stopped()
+    {
+        var (app, client) = await StartAsync();
+        var settings = new HostSettings { Url = client.BaseAddress!.ToString().TrimEnd('/') };
+        using (client)
+        {
+            var whileRunning = await DashboardHost.ProbeAsync(settings);
+            await app.StopAsync().WaitAsync(Timeout);
+            await app.DisposeAsync();
+            var afterStop = await DashboardHost.ProbeAsync(settings);
+
+            Assert.True(whileRunning);
+            Assert.False(afterStop);
+        }
+    }
+
+    [Fact]
+    public async Task Stopping_the_host_stops_the_run()
+    {
+        var (app, client) = await StartAsync();
+        var session = app.Services.GetRequiredService<MonitorSession>();
+        using (client)
+        {
+            await app.StopAsync().WaitAsync(Timeout);
+            await app.DisposeAsync();
+        }
+
+        Assert.False(session.GetState().Running);
+    }
+}
