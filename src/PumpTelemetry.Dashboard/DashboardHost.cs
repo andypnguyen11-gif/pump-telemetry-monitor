@@ -1,4 +1,6 @@
 using System.Text.Json;
+using System.Threading.RateLimiting;
+using Microsoft.AspNetCore.HttpOverrides;
 using Npgsql;
 using OpenTelemetry.Exporter;
 using OpenTelemetry.Metrics;
@@ -66,7 +68,9 @@ public static class DashboardHost
             observers: [.. Observers(storage, services.GetRequiredService<PipelineMetrics>())],
             createSource: settings.Mqtt is { } mqtt
                 ? () => new MqttSource(mqtt, services.GetRequiredService<TimeProvider>())
-                : null));
+                : null,
+            demo: settings.DemoMode));
+        AddDemoMode(builder.Services, settings);
         builder.Services.AddSingleton(services => new PipelineMetrics(services.GetRequiredService<TimeProvider>(), storage.Writer));
         AddMetricsExport(builder.Services, settings);
         builder.Services.ConfigureHttpJsonOptions(options =>
@@ -79,11 +83,19 @@ public static class DashboardHost
 
         var app = builder.Build();
 
+        if (settings.DemoMode)
+        {
+            // Behind a hosting platform's proxy every request seems to come from the proxy. This takes
+            // the visitor's address from the header the proxy adds, so the limit is per visitor.
+            app.UseForwardedHeaders();
+            app.UseRateLimiter();
+        }
+
         // In the container image the built page sits in wwwroot, so one address serves the page and the API.
         // In development there is no wwwroot and the Vite dev server serves the page instead.
         app.UseDefaultFiles();
         app.UseStaticFiles();
-        MapEndpoints(app);
+        MapEndpoints(app, settings);
 
         var session = app.Services.GetRequiredService<MonitorSession>();
         session.Start();
@@ -93,6 +105,44 @@ public static class DashboardHost
         app.Lifetime.ApplicationStopping.Register(() => session.StopAsync().GetAwaiter().GetResult());
 
         return app;
+    }
+
+    /// <summary>How many control requests one address may make in each ten seconds, in demo mode.</summary>
+    public const int ControlRequestsPerWindow = 30;
+
+    private const string ControlPolicy = "controls";
+
+    private static void AddDemoMode(IServiceCollection services, HostSettings settings)
+    {
+        if (!settings.DemoMode)
+        {
+            return;
+        }
+
+        services.AddSingleton<DemoGuard>();
+        services.AddHostedService<DemoGuardService>();
+
+        services.Configure<ForwardedHeadersOptions>(options =>
+        {
+            options.ForwardedHeaders = ForwardedHeaders.XForwardedFor;
+
+            // The proxy's own address is not known ahead of time on a hosting platform, so any is accepted.
+            // That is safe here because the address is only used to share out a rate limit.
+            options.KnownIPNetworks.Clear();
+            options.KnownProxies.Clear();
+        });
+
+        services.AddRateLimiter(options =>
+        {
+            options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+            options.AddPolicy(ControlPolicy, context => RateLimitPartition.GetFixedWindowLimiter(
+                context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+                _ => new FixedWindowRateLimiterOptions
+                {
+                    PermitLimit = ControlRequestsPerWindow,
+                    Window = TimeSpan.FromSeconds(10),
+                }));
+        });
     }
 
     private static IEnumerable<IPipelineObserver> Observers(StorageFeature storage, PipelineMetrics metrics)
@@ -146,7 +196,7 @@ public static class DashboardHost
         return feature;
     }
 
-    private static void MapEndpoints(WebApplication app)
+    private static void MapEndpoints(WebApplication app, HostSettings settings)
     {
         // For a container platform's health check: the web server answers and says whether a run is active.
         app.MapGet("/healthz", (MonitorSession session) => new HealthDto("ok", session.GetState().Running));
@@ -178,7 +228,14 @@ public static class DashboardHost
             }
         });
 
-        app.MapPost("/api/devices/{id}/faults/{kind}", async (string id, string kind, MonitorSession session) =>
+        // Everything that changes the run goes through this group, so demo mode can limit it in one place.
+        var controls = app.MapGroup("/api");
+        if (settings.DemoMode)
+        {
+            controls.RequireRateLimiting(ControlPolicy);
+        }
+
+        controls.MapPost("/devices/{id}/faults/{kind}", async (string id, string kind, MonitorSession session) =>
         {
             DeviceFault? fault = kind switch
             {
@@ -201,7 +258,7 @@ public static class DashboardHost
             };
         });
 
-        app.MapPost("/api/consumer/delay", async (HttpContext context, MonitorSession session) =>
+        controls.MapPost("/consumer/delay", async (HttpContext context, MonitorSession session) =>
         {
             DelayRequest? request;
             try
@@ -220,22 +277,22 @@ public static class DashboardHost
                     $"Send {{ \"milliseconds\": n }} with n from 0 to {MonitorSession.MaxConsumerDelayMilliseconds}.");
         });
 
-        app.MapPost("/api/consumer/pause", (MonitorSession session) =>
+        controls.MapPost("/consumer/pause", (MonitorSession session) =>
             session.SetConsumerPaused(true)
                 ? Results.NoContent()
                 : Reason(StatusCodes.Status409Conflict, "The pipeline is not running."));
 
-        app.MapPost("/api/consumer/resume", (MonitorSession session) =>
+        controls.MapPost("/consumer/resume", (MonitorSession session) =>
             session.SetConsumerPaused(false)
                 ? Results.NoContent()
                 : Reason(StatusCodes.Status409Conflict, "The pipeline is not running."));
 
-        app.MapPost("/api/run/stop", async (MonitorSession session) =>
+        controls.MapPost("/run/stop", async (MonitorSession session) =>
             await session.StopAsync()
                 ? Results.NoContent()
                 : Reason(StatusCodes.Status409Conflict, "The pipeline is not running."));
 
-        app.MapPost("/api/run/start", (MonitorSession session) =>
+        controls.MapPost("/run/start", (MonitorSession session) =>
             session.Start()
                 ? Results.NoContent()
                 : Reason(StatusCodes.Status409Conflict, "The pipeline is already running."));

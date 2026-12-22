@@ -30,6 +30,12 @@ public sealed record HostSettings
     /// </summary>
     public MqttEndpoint? Mqtt { get; init; }
 
+    /// <summary>
+    /// True when the page is open to the public. The host then undoes a pause, a stop, or a slowed
+    /// consumer after a short while, and limits how fast one address can press the controls.
+    /// </summary>
+    public bool DemoMode { get; init; }
+
     /// <summary>Reads the settings through <paramref name="get"/>, which returns null for a name that is not set.</summary>
     public static HostSettings From(Func<string, string?> get)
     {
@@ -78,6 +84,17 @@ public sealed record HostSettings
                 break;
             case var other:
                 throw new InvalidOperationException($"INGEST must be 'simulator' or 'mqtt', but was '{other}'.");
+        }
+
+        switch (get("DEMO_MODE"))
+        {
+            case null or "" or "false":
+                break;
+            case "true":
+                settings = settings with { DemoMode = true };
+                break;
+            case var other:
+                throw new InvalidOperationException($"DEMO_MODE must be 'true' or 'false', but was '{other}'.");
         }
 
         if (get("RETENTION_HOURS") is { Length: > 0 } hours)

@@ -71,6 +71,45 @@ public class DashboardHostTests
     }
 
     [Fact]
+    public async Task In_demo_mode_one_address_is_limited_in_how_fast_it_can_press_the_controls()
+    {
+        var (app, client) = await StartAsync(new HostSettings { DemoMode = true });
+        await using (app)
+        using (client)
+        {
+            var statuses = new List<HttpStatusCode>();
+            for (var request = 0; request <= DashboardHost.ControlRequestsPerWindow; request++)
+            {
+                statuses.Add((await client.PostAsync("/api/consumer/resume", null)).StatusCode);
+            }
+
+            var state = JsonDocument.Parse(await client.GetStringAsync("/api/state")).RootElement;
+
+            // Resuming a consumer that is not paused changes nothing, so every allowed request answers the same.
+            Assert.All(statuses.Take(DashboardHost.ControlRequestsPerWindow), status => Assert.Equal(HttpStatusCode.NoContent, status));
+            Assert.Equal(HttpStatusCode.TooManyRequests, statuses.Last());
+            Assert.True(state.GetProperty("demo").GetBoolean());
+        }
+    }
+
+    [Fact]
+    public async Task Outside_demo_mode_the_controls_are_not_limited()
+    {
+        var (app, client) = await StartAsync();
+        await using (app)
+        using (client)
+        {
+            var statuses = new List<HttpStatusCode>();
+            for (var request = 0; request <= DashboardHost.ControlRequestsPerWindow; request++)
+            {
+                statuses.Add((await client.PostAsync("/api/consumer/resume", null)).StatusCode);
+            }
+
+            Assert.All(statuses, status => Assert.Equal(HttpStatusCode.NoContent, status));
+        }
+    }
+
+    [Fact]
     public async Task Stopping_the_host_stops_the_run()
     {
         var (app, client) = await StartAsync();

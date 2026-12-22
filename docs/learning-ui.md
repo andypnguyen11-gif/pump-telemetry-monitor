@@ -30,7 +30,7 @@ The console app is unchanged and still runs by itself: `dotnet run --project src
 
 ## What is on the page
 
-Data moves left to right.
+Data flows from the pumps, through the channel and the consumer, to the alerts. On a wide screen that is left to right; on a narrow one the boxes stack in the same order.
 
 | Box | What it shows |
 |---|---|
@@ -44,6 +44,10 @@ Data moves left to right.
 | Shutdown order | The four steps of stopping, lit as they happen, with Stop, Pause, and Start. |
 
 Every box has a "?" button. It opens a short note on what the component does, why it is built that way, something to try, and which source file to read.
+
+## The public demo
+
+With `DEMO_MODE=true` the host is safe to leave open to anyone. The controls still work, but the host undoes what a visitor leaves behind: a paused consumer resumes after 30 seconds, a stopped run restarts after 15 seconds, and a slowed consumer returns to full speed after a minute. One address can make 30 control requests in any ten seconds. The page shows a notice saying so.
 
 ## Things to try
 
