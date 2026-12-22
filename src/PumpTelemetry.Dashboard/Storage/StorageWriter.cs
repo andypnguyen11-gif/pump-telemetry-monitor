@@ -13,11 +13,14 @@ public delegate Task WriteBatch(
 public sealed record StorageWriterOptions
 {
     /// <summary>Rows that may wait for the database. Beyond this the oldest waiting row is dropped.</summary>
-    public int QueueCapacity { get; init; } = 10_000;
+    public int QueueCapacity { get; init; } = 50_000;
 
-    public int MaxBatchSize { get; init; } = 500;
+    public int MaxBatchSize { get; init; } = 5_000;
 
-    /// <summary>How long to let rows gather before a write, so a quiet system still writes in batches.</summary>
+    /// <summary>
+    /// How long to let rows gather before a write, so a quiet system still writes in batches. It is
+    /// skipped when a full batch is already waiting.
+    /// </summary>
     public TimeSpan Linger { get; init; } = TimeSpan.FromMilliseconds(500);
 
     /// <summary>How many times one batch is tried before it is given up on.</summary>
@@ -110,7 +113,11 @@ public sealed class StorageWriter : IPipelineObserver
         {
             while (await _queue.Reader.WaitToReadAsync(cancellationToken))
             {
-                if (_options.Linger > TimeSpan.Zero && !_queue.Reader.Completion.IsCompleted)
+                // Lingering is for a quiet system, where it turns many tiny writes into a few larger ones.
+                // With a full batch already waiting it would only cap how fast rows can be stored.
+                if (_options.Linger > TimeSpan.Zero &&
+                    _queue.Reader.Count < _options.MaxBatchSize &&
+                    !_queue.Reader.Completion.IsCompleted)
                 {
                     await Task.Delay(_options.Linger, _timeProvider, cancellationToken);
                 }

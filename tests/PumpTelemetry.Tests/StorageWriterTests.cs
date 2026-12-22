@@ -64,6 +64,36 @@ public class StorageWriterTests
     }
 
     [Fact]
+    public async Task A_full_batch_is_written_at_once_without_lingering()
+    {
+        // An hour's linger would hold this test up until its timeout if the writer lingered at all.
+        var twoBatches = new TaskCompletionSource();
+        using var abandon = new CancellationTokenSource();
+        var writer = new StorageWriter(
+            async (readings, alerts, cancellationToken) =>
+            {
+                await Record(readings, alerts, cancellationToken);
+                if (_batches.Count == 2)
+                {
+                    twoBatches.SetResult();
+                }
+            },
+            TimeProvider.System,
+            new StorageWriterOptions { MaxBatchSize = 2, Linger = TimeSpan.FromHours(1), RetryDelay = TimeSpan.Zero });
+        for (var sequence = 1; sequence <= 4; sequence++)
+        {
+            await writer.OnMessageHandledAsync(Handled(sequence));
+        }
+
+        var loop = writer.RunAsync(abandon.Token);
+        await twoBatches.Task.WaitAsync(Timeout);
+        await abandon.CancelAsync();
+        await loop.WaitAsync(Timeout);
+
+        Assert.Equal([(2, 0), (2, 0)], _batches);
+    }
+
+    [Fact]
     public async Task A_tick_stores_only_the_alerts_it_raised()
     {
         var silent = new Alert(AlertType.DeviceSilent, "pump-1", Start, "no reading for 5.6 s");

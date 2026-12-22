@@ -17,6 +17,7 @@ It has two layers, and they follow different rules:
 - **The host** (`src/PumpTelemetry.Dashboard`) runs the same pipeline behind a web server and adds what a deployed service needs: a browser page, settings from environment variables, and a container image. Anything that talks to the outside world lives here, as an adapter plugged into the core through `IAlertSink`, `IPipelineObserver`, or the list of producers. The core never references the host.
 
 - `Architecture.md` shows the components, the runtime flow, and the shutdown order.
+- `docs/performance.md` has measured throughput and latency, and how to reproduce them.
 - `Tasks.md` is the build checklist, grouped by pull request.
 - `PRD.md` and `DECISIONS.md` are local planning notes. They are gitignored and may not exist in a clone.
 
@@ -43,6 +44,7 @@ It has two layers, and they follow different rules:
 | Format | `dotnet format` |
 | Run the dashboard host | `dotnet run --project src/PumpTelemetry.Dashboard` |
 | Run everything in containers | `docker compose up --build` |
+| Run the load test | `dotnet run -c Release --project src/PumpTelemetry.LoadTest` |
 | Run the pumps as their own process (needs a broker on localhost:1883) | `dotnet run --project src/PumpTelemetry.Devices` |
 
 ## Architecture rules

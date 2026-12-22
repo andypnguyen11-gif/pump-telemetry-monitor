@@ -2,6 +2,7 @@
   <Folder Name="/src/">
     <Project Path="src/PumpTelemetry.Dashboard/PumpTelemetry.Dashboard.csproj" />
     <Project Path="src/PumpTelemetry.Devices/PumpTelemetry.Devices.csproj" />
+    <Project Path="src/PumpTelemetry.LoadTest/PumpTelemetry.LoadTest.csproj" />
     <Project Path="src/PumpTelemetry.Mqtt/PumpTelemetry.Mqtt.csproj" />
     <Project Path="src/PumpTelemetry/PumpTelemetry.csproj" />
   </Folder>

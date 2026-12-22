@@ -23,6 +23,7 @@
     <ProjectReference Include="..\..\src\PumpTelemetry\PumpTelemetry.csproj" />
     <ProjectReference Include="..\..\src\PumpTelemetry.Dashboard\PumpTelemetry.Dashboard.csproj" />
     <ProjectReference Include="..\..\src\PumpTelemetry.Mqtt\PumpTelemetry.Mqtt.csproj" />
+    <ProjectReference Include="..\..\src\PumpTelemetry.LoadTest\PumpTelemetry.LoadTest.csproj" />
   </ItemGroup>
 
 </Project>
