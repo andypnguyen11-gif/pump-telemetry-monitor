@@ -49,7 +49,7 @@ public class PipelineMetricsTests : IDisposable
     private (string Name, double Value, string Tags)[] Named(string name) => _recorded.Where(r => r.Name == name).ToArray();
 
     private MessageHandled Reading(string deviceId, long stamp, int depth = 0, params Alert[] alerts) => new(
-        new TelemetryMessage.Reading(new TelemetryReading(deviceId, Start, 70.0, 40.0, 1), stamp),
+        new TelemetryMessage.Reading(new TelemetryReading(deviceId, Start, 70.0, 40.0, 400.0, 1.0, 42.0, 1), stamp),
         alerts,
         [],
         depth,
@@ -110,7 +110,7 @@ public class PipelineMetricsTests : IDisposable
     {
         var metrics = Metrics();
 
-        metrics.OnReadingDropped(new TelemetryReading("pump-3", Start, 70.0, 40.0, 9));
+        metrics.OnReadingDropped(new TelemetryReading("pump-3", Start, 70.0, 40.0, 400.0, 1.0, 42.0, 9));
 
         Assert.Equal([("pump.readings.dropped", 1, "device=pump-3")], Named("pump.readings.dropped"));
     }

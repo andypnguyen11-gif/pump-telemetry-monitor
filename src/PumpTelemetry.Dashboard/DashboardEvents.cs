@@ -9,8 +9,11 @@ namespace PumpTelemetry.Dashboard;
 /// <summary>Something that happened in the running app, as the browser receives it. Type tells the kinds apart.</summary>
 public abstract record DashboardEvent(string Type);
 
+/// <summary>A device's id, which is its plant tag, and the name the plant knows it by.</summary>
+public sealed record DeviceInfo(string DeviceId, string Name);
+
 public sealed record RunStarted(
-    IReadOnlyList<string> Devices,
+    IReadOnlyList<DeviceInfo> Devices,
     double PressureThreshold,
     double SilenceTimeoutSeconds,
     int Capacity,
@@ -45,6 +48,9 @@ public sealed record ReadingDto(
     DateTimeOffset Timestamp,
     double Pressure,
     double Temperature,
+    double Flow,
+    double Vibration,
+    double MotorCurrent,
     long SequenceNumber);
 
 public sealed record AlertDto(AlertType Type, string DeviceId, DateTimeOffset Timestamp, string Detail);

@@ -47,9 +47,9 @@ public class StoragePipelineTests(PostgresFixture postgres)
 
         await RunPipelineAsync(writer,
         [
-            new TelemetryReading("pump-1", Start.AddSeconds(1), 70.0, 40.0, 1),
-            new TelemetryReading("pump-1", Start.AddSeconds(2), 130.0, 40.0, 2),
-            new TelemetryReading("pump-1", Start.AddSeconds(3), 71.0, 40.0, 3),
+            new TelemetryReading("pump-1", Start.AddSeconds(1), 70.0, 40.0, 400.0, 1.0, 42.0, 1),
+            new TelemetryReading("pump-1", Start.AddSeconds(2), 130.0, 40.0, 400.0, 1.0, 42.0, 2),
+            new TelemetryReading("pump-1", Start.AddSeconds(3), 71.0, 40.0, 400.0, 1.0, 42.0, 3),
         ]);
 
         Assert.Equal(3, await store.CountReadingsAsync());
@@ -69,8 +69,8 @@ public class StoragePipelineTests(PostgresFixture postgres)
 
         await RunPipelineAsync(writer,
         [
-            new TelemetryReading("pump-1", Start.AddSeconds(1), 70.0, 40.0, 1),
-            new TelemetryReading("pump-1", Start.AddSeconds(2), 71.0, 40.0, 2),
+            new TelemetryReading("pump-1", Start.AddSeconds(1), 70.0, 40.0, 400.0, 1.0, 42.0, 1),
+            new TelemetryReading("pump-1", Start.AddSeconds(2), 71.0, 40.0, 400.0, 1.0, 42.0, 2),
         ]);
 
         var stats = writer.Stats;

@@ -35,9 +35,7 @@ public static class MqttContract
         {
             var reader = new Utf8JsonReader(payload);
             var reading = JsonSerializer.Deserialize<TelemetryReading>(ref reader, Json);
-            return reading is { DeviceId.Length: > 0 } && double.IsFinite(reading.Pressure) && double.IsFinite(reading.Temperature)
-                ? reading
-                : null;
+            return reading is { DeviceId.Length: > 0 } && HasFiniteMeasurements(reading) ? reading : null;
         }
         catch (JsonException)
         {
@@ -50,15 +48,30 @@ public static class MqttContract
         DeviceFault.PressureSpike => "spike",
         DeviceFault.SequenceSwap => "swap",
         DeviceFault.Silence => "silence",
+        DeviceFault.BearingWear => "bearing-wear",
+        DeviceFault.Cavitation => "cavitation",
+        DeviceFault.BlockedDischarge => "blocked-discharge",
+        DeviceFault.DryRun => "dry-run",
         _ => throw new ArgumentOutOfRangeException(nameof(fault), fault, "Unknown fault"),
     };
 
-    /// <summary>Null when the text is not one of the three fault names.</summary>
+    /// <summary>Null when the text is not the name of a fault.</summary>
     public static DeviceFault? ParseCommand(string command) => command switch
     {
         "spike" => DeviceFault.PressureSpike,
         "swap" => DeviceFault.SequenceSwap,
         "silence" => DeviceFault.Silence,
+        "bearing-wear" => DeviceFault.BearingWear,
+        "cavitation" => DeviceFault.Cavitation,
+        "blocked-discharge" => DeviceFault.BlockedDischarge,
+        "dry-run" => DeviceFault.DryRun,
         _ => null,
     };
+
+    private static bool HasFiniteMeasurements(TelemetryReading reading) =>
+        double.IsFinite(reading.Pressure)
+        && double.IsFinite(reading.Temperature)
+        && double.IsFinite(reading.Flow)
+        && double.IsFinite(reading.Vibration)
+        && double.IsFinite(reading.MotorCurrent);
 }

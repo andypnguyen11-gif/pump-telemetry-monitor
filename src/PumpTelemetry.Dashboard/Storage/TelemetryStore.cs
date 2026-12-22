@@ -23,6 +23,11 @@ public sealed class TelemetryStore(NpgsqlDataSource dataSource)
         );
         CREATE INDEX IF NOT EXISTS readings_recorded_at_idx ON readings USING brin (recorded_at);
 
+        -- Added after the first release. A table created before then gains them here, and its old rows read as zero.
+        ALTER TABLE readings ADD COLUMN IF NOT EXISTS flow double precision NOT NULL DEFAULT 0;
+        ALTER TABLE readings ADD COLUMN IF NOT EXISTS vibration double precision NOT NULL DEFAULT 0;
+        ALTER TABLE readings ADD COLUMN IF NOT EXISTS motor_current double precision NOT NULL DEFAULT 0;
+
         CREATE TABLE IF NOT EXISTS alerts (
             id        bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
             type      text        NOT NULL,
@@ -33,6 +38,10 @@ public sealed class TelemetryStore(NpgsqlDataSource dataSource)
         );
         CREATE INDEX IF NOT EXISTS alerts_raised_at_idx ON alerts (raised_at DESC);
         """;
+
+    // Named in every statement that moves readings, so none of them depends on the order of the table's columns.
+    private const string ReadingColumns =
+        "device_id, recorded_at, sequence_number, pressure, temperature, flow, vibration, motor_current";
 
     // The tables are created by whichever call comes first, and not at startup, so the host can start
     // before its database does. The semaphore keeps two first calls from creating them at the same time.
@@ -144,7 +153,7 @@ public sealed class TelemetryStore(NpgsqlDataSource dataSource)
         }
 
         await using (var importer = await connection.BeginBinaryImportAsync(
-            "COPY readings_staging (device_id, recorded_at, sequence_number, pressure, temperature) FROM STDIN (FORMAT BINARY)",
+            $"COPY readings_staging ({ReadingColumns}) FROM STDIN (FORMAT BINARY)",
             cancellationToken))
         {
             foreach (var reading in readings)
@@ -155,13 +164,18 @@ public sealed class TelemetryStore(NpgsqlDataSource dataSource)
                 await importer.WriteAsync(reading.SequenceNumber, NpgsqlDbType.Bigint, cancellationToken);
                 await importer.WriteAsync(reading.Pressure, NpgsqlDbType.Double, cancellationToken);
                 await importer.WriteAsync(reading.Temperature, NpgsqlDbType.Double, cancellationToken);
+                await importer.WriteAsync(reading.Flow, NpgsqlDbType.Double, cancellationToken);
+                await importer.WriteAsync(reading.Vibration, NpgsqlDbType.Double, cancellationToken);
+                await importer.WriteAsync(reading.MotorCurrent, NpgsqlDbType.Double, cancellationToken);
             }
 
             await importer.CompleteAsync(cancellationToken);
         }
 
         await using var move = new NpgsqlCommand(
-            "INSERT INTO readings SELECT * FROM readings_staging ON CONFLICT DO NOTHING", connection, transaction);
+            $"INSERT INTO readings ({ReadingColumns}) SELECT {ReadingColumns} FROM readings_staging ON CONFLICT DO NOTHING",
+            connection,
+            transaction);
         await move.ExecuteNonQueryAsync(cancellationToken);
     }
 

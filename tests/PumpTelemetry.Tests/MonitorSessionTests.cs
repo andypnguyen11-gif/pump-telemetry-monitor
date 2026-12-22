@@ -52,8 +52,14 @@ public class MonitorSessionTests
 
         Assert.Equal("run-started", TypeOf(first));
         Assert.Equal(
-            ["pump-1", "pump-2", "pump-3", "pump-4"],
-            first.GetProperty("devices").EnumerateArray().Select(d => d.GetString()));
+            [
+                ("P-101A", "Raw water intake A"),
+                ("P-101B", "Raw water intake B"),
+                ("P-201", "Filter feed"),
+                ("P-301", "High service"),
+            ],
+            first.GetProperty("devices").EnumerateArray()
+                .Select(d => (d.GetProperty("deviceId").GetString()!, d.GetProperty("name").GetString()!)));
         Assert.Equal(100, first.GetProperty("pressureThreshold").GetDouble());
         Assert.Equal(5, first.GetProperty("silenceTimeoutSeconds").GetDouble());
         Assert.Equal(50, first.GetProperty("capacity").GetInt32());

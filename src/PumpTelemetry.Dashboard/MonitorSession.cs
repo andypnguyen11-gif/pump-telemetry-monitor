@@ -16,7 +16,7 @@ public enum FaultResult
 
 public sealed record SessionState(
     bool Running,
-    IReadOnlyList<string> Devices,
+    IReadOnlyList<DeviceInfo> Devices,
     double PressureThreshold,
     double SilenceTimeoutSeconds,
     int Capacity,
@@ -77,7 +77,7 @@ public sealed class MonitorSession(
             run.Shutdown.Token.Register(ReleaseConsumer);
 
             broadcaster.Publish(new RunStarted(
-                _devices.Select(device => device.DeviceId).ToList(),
+                DeviceList(),
                 _options.PressureThreshold,
                 _options.SilenceTimeout.TotalSeconds,
                 ChannelCapacity,
@@ -178,7 +178,7 @@ public sealed class MonitorSession(
         {
             return new SessionState(
                 _run is not null,
-                _devices.Select(device => device.DeviceId).ToList(),
+                DeviceList(),
                 _options.PressureThreshold,
                 _options.SilenceTimeout.TotalSeconds,
                 ChannelCapacity,
@@ -188,6 +188,9 @@ public sealed class MonitorSession(
                 demo);
         }
     }
+
+    private List<DeviceInfo> DeviceList() =>
+        _devices.Select(device => new DeviceInfo(device.DeviceId, device.Name)).ToList();
 
     private void ReleaseConsumer()
     {

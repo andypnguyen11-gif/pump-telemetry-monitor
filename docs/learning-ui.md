@@ -34,7 +34,7 @@ Data flows from the pumps, through the channel and the consumer, to the alerts. 
 
 | Box | What it shows |
 |---|---|
-| Producers | Four pumps and the silence watchdog. Each pump card has its last pressure, its sequence number, and a line of its last 30 pressures with the alert threshold drawn across it. |
+| Producers | Four pumps and the silence watchdog. Each pump card has its tag and name, its last pressure, flow, vibration, bearing temperature, and motor current, its sequence number, and a line of its last 30 pressures with the alert threshold drawn across it. |
 | Channel | How many messages are waiting, out of a capacity of 50, and how many readings have been dropped. |
 | Consumer | The message it handled last, how long that message waited in the channel, and a slider that slows it down. |
 | Detector state | What the detector knows about each device: highest sequence number seen, how long it has been quiet, and whether a silence alert is out. |
@@ -55,6 +55,10 @@ With `DEMO_MODE=true` the host is safe to leave open to anyone. The controls sti
 |---|---|
 | Press **Spike** on a pump | One `PressureHigh` alert for that pump, and a red dot on its pressure line. Every reading above 100 alerts. There is no cooldown. |
 | Press **Swap sequence** on a pump | The pump sends its next two readings in the wrong order. The detector's highest sequence jumps ahead, then the late reading raises one `OutOfOrder` alert. The highest sequence does not move back. |
+| Press **Blocked discharge** on a pump | Over about 20 seconds its pressure climbs while flow and motor current fall, as the pump is pushed up its curve. `PressureHigh` alerts start when it passes 100 psi. Then the pump trips: everything drops to zero, and 13 seconds later it restarts healthy. |
+| Press **Bearing wear** on a pump | Vibration creeps up for most of a minute, from 1 to 9 mm/s. Bearing temperature only starts to move in the second half. The pump trips at 100 °C and restarts 15 seconds later. |
+| Press **Cavitation** on a pump | Pressure and flow sag by about a fifth and jump around from reading to reading, and vibration rises to 6 mm/s. It recovers after 45 seconds. |
+| Press **Dry run** on a pump | Pressure and flow fall to nothing within 4 seconds and the motor current drops to a third. The bearing heats steadily until the pump trips. |
 | Press **Go silent** on a pump | Its quiet time climbs. Just after it passes 5.0 s, the next tick raises one `DeviceSilent` alert and the flag turns on. The flag clears when the pump sends again. |
 | Move **Delay per message** to 500 ms | The channel fills, the dropped count climbs, and "waited" grows to several seconds. The pumps keep writing at full speed. That is `DropOldest`. A full channel usually reads 49 of 50, because the count is taken just after the consumer removed a message. |
 | Leave the consumer slowed for a minute | `DeviceSilent` alerts start to appear for pumps that never went silent. Waiting in the channel does not distort the silence check, because quiet time is measured between the stamps on the messages. Dropping does: a dropped reading looks like silence, and a dropped tick delays the check. This is the real cost of `DropOldest` under sustained overload. |
@@ -95,7 +99,7 @@ The app needed a few additions so something outside it could watch and poke it. 
 |---|---|---|
 | `IPipelineObserver` | `Pipeline/` | Tells a watcher about each handled message, each dropped reading, and each shutdown step. The consumer awaits it, so a watcher that waits slows the consumer. That is how the delay slider and Pause work. |
 | `AlertDetector.Snapshot` | `Alerts/` | A copy of the per-device state. Only the consumer calls it, so the detector's state still has one owner. |
-| `DeviceSimulator.RequestFault` | `Simulation/` | Asks a pump for one spike, swap, or silence. Requests come from another thread, so the pending flags use `Interlocked`. This is a second piece of shared state next to the dropped readings counter. |
+| `DeviceSimulator.RequestFault` | `Simulation/` | Asks a pump for one spike, swap, or silence, or starts a machine fault. Requests come from another thread, so the pending flags use `Interlocked`. This is a second piece of shared state next to the dropped readings counter. |
 | A second `Program.RunAsync` overload | `Program.cs` | Accepts simulators the caller built, an observer, and a channel capacity. The shutdown order itself did not change. |
 
 ## Tests

@@ -7,6 +7,7 @@ using OpenTelemetry.Metrics;
 using OpenTelemetry.Resources;
 using PumpTelemetry.Dashboard.Metrics;
 using PumpTelemetry.Dashboard.Storage;
+using PumpTelemetry.Mqtt;
 using PumpTelemetry.Pipeline;
 using PumpTelemetry.Simulation;
 
@@ -237,16 +238,13 @@ public static class DashboardHost
 
         controls.MapPost("/devices/{id}/faults/{kind}", async (string id, string kind, MonitorSession session) =>
         {
-            DeviceFault? fault = kind switch
-            {
-                "spike" => DeviceFault.PressureSpike,
-                "swap" => DeviceFault.SequenceSwap,
-                "silence" => DeviceFault.Silence,
-                _ => null,
-            };
+            // The same names a device listens for on its commands topic.
+            var fault = MqttContract.ParseCommand(kind);
             if (fault is null)
             {
-                return Reason(StatusCodes.Status404NotFound, $"Unknown fault '{kind}'. Use spike, swap, or silence.");
+                return Reason(
+                    StatusCodes.Status404NotFound,
+                    $"Unknown fault '{kind}'. Use spike, swap, silence, bearing-wear, cavitation, blocked-discharge, or dry-run.");
             }
 
             return await session.RequestFaultAsync(id, fault.Value) switch

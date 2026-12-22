@@ -1,11 +1,11 @@
-import { requestFault } from '../api'
+import { requestFault, type FaultKind } from '../api'
 import type { PumpState } from '../state'
 import { useControl } from './useControl'
 
 const WIDTH = 168
 const HEIGHT = 44
 const PAD = 4
-// Normal readings sit between 60 and 90 psi and a spike is 130, so this range shows both with room to spare.
+// A healthy pump sits near 75 psi and a spike is 130, so this range shows both with room to spare.
 const MIN_PSI = 40
 const MAX_PSI = 140
 
@@ -14,6 +14,14 @@ interface Props {
   pressureThreshold: number
   running: boolean
 }
+
+// Machine faults unfold over most of a minute, where the three buttons above them act on one reading.
+const machineFaults: { kind: FaultKind; label: string }[] = [
+  { kind: 'bearing-wear', label: 'Bearing wear' },
+  { kind: 'cavitation', label: 'Cavitation' },
+  { kind: 'blocked-discharge', label: 'Blocked discharge' },
+  { kind: 'dry-run', label: 'Dry run' },
+]
 
 function y(pressure: number): number {
   const clamped = Math.min(MAX_PSI, Math.max(MIN_PSI, pressure))
@@ -33,10 +41,29 @@ export function PumpCard({ pump, pressureThreshold, running }: Props) {
         <h3>{pump.deviceId}</h3>
         <span className="muted">seq {reading?.sequenceNumber ?? '–'}</span>
       </div>
+      {pump.name !== '' && <p className="pump-name">{pump.name}</p>}
       <p className="pump-pressure">
         <span className="figure">{reading === undefined ? '–' : reading.pressure.toFixed(1)}</span> psi
         {above && <span className="badge badge-critical">▲ above {pressureThreshold}</span>}
       </p>
+      <dl className="pump-signals">
+        <div>
+          <dt>Flow</dt>
+          <dd>{reading === undefined ? '–' : `${reading.flow.toFixed(0)} gpm`}</dd>
+        </div>
+        <div>
+          <dt>Vibration</dt>
+          <dd>{reading === undefined ? '–' : `${reading.vibration.toFixed(1)} mm/s`}</dd>
+        </div>
+        <div>
+          <dt>Bearing</dt>
+          <dd>{reading === undefined ? '–' : `${reading.temperature.toFixed(0)} °C`}</dd>
+        </div>
+        <div>
+          <dt>Motor</dt>
+          <dd>{reading === undefined ? '–' : `${reading.motorCurrent.toFixed(0)} A`}</dd>
+        </div>
+      </dl>
       <svg
         className="sparkline"
         viewBox={`0 0 ${WIDTH} ${HEIGHT}`}
@@ -65,6 +92,18 @@ export function PumpCard({ pump, pressureThreshold, running }: Props) {
         <button type="button" disabled={!running} onClick={() => run(() => requestFault(pump.deviceId, 'silence'))}>
           Go silent
         </button>
+      </div>
+      <div className="button-row" role="group" aria-label={`Machine faults for ${pump.deviceId}`}>
+        {machineFaults.map((fault) => (
+          <button
+            key={fault.kind}
+            type="button"
+            disabled={!running}
+            onClick={() => run(() => requestFault(pump.deviceId, fault.kind))}
+          >
+            {fault.label}
+          </button>
+        ))}
       </div>
       {error !== null && <p className="control-error">{error}</p>}
     </article>

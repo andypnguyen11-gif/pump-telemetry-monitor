@@ -2,6 +2,7 @@ import type {
   AlertDto,
   DashboardEvent,
   DeviceDto,
+  DeviceInfo,
   MessageHandled,
   ReadingDto,
   ServerState,
@@ -24,6 +25,8 @@ export interface ScreenAlert extends AlertDto {
 
 export interface PumpState {
   deviceId: string
+  /** What the plant calls the pump. Empty for a device the host did not list. */
+  name: string
   lastReading?: ReadingDto
   /** Oldest first, at most PRESSURE_HISTORY values. */
   pressures: number[]
@@ -87,7 +90,7 @@ export const initialState: ScreenState = {
 }
 
 interface Settings {
-  devices: string[]
+  devices: DeviceInfo[]
   pressureThreshold: number
   silenceTimeoutSeconds: number
   capacity: number
@@ -104,7 +107,7 @@ function freshScreen(connected: boolean, running: boolean, settings: Settings): 
     silenceTimeoutSeconds: settings.silenceTimeoutSeconds,
     capacity: settings.capacity,
     consumerDelayMs: settings.consumerDelayMs,
-    pumps: settings.devices.map((deviceId) => ({ deviceId, pressures: [] })),
+    pumps: settings.devices.map(({ deviceId, name }) => ({ deviceId, name, pressures: [] })),
   }
 }
 
@@ -115,12 +118,13 @@ function keepStorage(state: ScreenState): Pick<ScreenState, 'storage'> | object 
 
 function withReading(pumps: PumpState[], reading: ReadingDto): PumpState[] {
   const known = pumps.some((pump) => pump.deviceId === reading.deviceId)
-  const all = known ? pumps : [...pumps, { deviceId: reading.deviceId, pressures: [] }]
+  const all = known ? pumps : [...pumps, { deviceId: reading.deviceId, name: '', pressures: [] }]
 
   return all.map((pump) =>
     pump.deviceId === reading.deviceId
       ? {
           deviceId: pump.deviceId,
+          name: pump.name,
           lastReading: reading,
           pressures: [...pump.pressures, reading.pressure].slice(-PRESSURE_HISTORY),
         }

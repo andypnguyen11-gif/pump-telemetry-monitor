@@ -97,7 +97,10 @@ async function post(path: string, body?: unknown): Promise<string | null> {
   }
 }
 
-export function requestFault(deviceId: string, kind: 'spike' | 'swap' | 'silence'): Promise<string | null> {
+/** The names the host accepts for a fault. The last four are machine faults that unfold over time. */
+export type FaultKind = 'spike' | 'swap' | 'silence' | 'bearing-wear' | 'cavitation' | 'blocked-discharge' | 'dry-run'
+
+export function requestFault(deviceId: string, kind: FaultKind): Promise<string | null> {
   return post(`/api/devices/${encodeURIComponent(deviceId)}/faults/${kind}`)
 }
 

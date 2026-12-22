@@ -319,6 +319,33 @@ button:disabled {
   align-items: baseline;
 }
 
+.pump-name {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 12px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pump-signals {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 4px;
+  margin: 0;
+  font-size: 12px;
+}
+
+.pump-signals dt {
+  color: var(--text-muted);
+}
+
+.pump-signals dd {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
 .sparkline {
   width: 100%;
   height: 44px;

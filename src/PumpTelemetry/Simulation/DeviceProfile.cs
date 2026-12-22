@@ -11,13 +11,11 @@ public sealed record DeviceProfile
     /// <summary>Seed for this device's own random generator, so a run can be repeated exactly.</summary>
     public required int Seed { get; init; }
 
-    public double MinPressure { get; init; } = 60.0;
+    /// <summary>What the plant calls this pump, shown next to its id. Empty when it has no other name.</summary>
+    public string Name { get; init; } = string.Empty;
 
-    public double MaxPressure { get; init; } = 90.0;
-
-    public double MinTemperature { get; init; } = 35.0;
-
-    public double MaxTemperature { get; init; } = 55.0;
+    /// <summary>The pump's design point. Its healthy readings sit around these values.</summary>
+    public PumpSpec Spec { get; init; } = new();
 
     /// <summary>Every Nth reading reports <see cref="PressureSpikeValue"/> instead of a normal pressure.</summary>
     public int? PressureSpikeEvery { get; init; }

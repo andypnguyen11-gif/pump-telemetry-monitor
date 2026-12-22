@@ -22,7 +22,7 @@ public class TelemetryPipelineTests
 
     private static TelemetryMessage Reading(string deviceId, long sequence, double pressure = 50.0, long receivedTimestamp = 0) =>
         new TelemetryMessage.Reading(
-            new TelemetryReading(deviceId, Start.AddSeconds(sequence), pressure, Temperature: 40.0, sequence),
+            new TelemetryReading(deviceId, Start.AddSeconds(sequence), pressure, Temperature: 40.0, Flow: 400.0, Vibration: 1.0, MotorCurrent: 42.0, sequence),
             receivedTimestamp);
 
     private static void Write(TelemetryPipeline pipeline, TelemetryMessage message) =>
