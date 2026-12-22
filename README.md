@@ -113,7 +113,9 @@ SilenceWatchdog ─────┘    bounded, DropOldest           single consu
 
 ## Scaling
 
-One consumer is plenty for this load. To go further, partition by device id: one channel and one detector per partition. Each device's order is preserved and the detector stays lock free.
+One consumer is plenty for this load, and for far more. Measured on one machine, the single consumer handles about 500,000 readings a second with a 99th percentile wait near one millisecond, and Postgres storage keeps up to about 50,000 rows a second with nothing lost. [docs/performance.md](docs/performance.md) has the numbers, how they were measured, and the bottleneck the measuring found.
+
+To go further, partition by device id: one channel and one detector per partition. Each device's order is preserved and the detector stays lock free.
 
 ## How AI tools were used
 
