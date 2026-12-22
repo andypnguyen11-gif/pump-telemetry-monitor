@@ -20,6 +20,7 @@ const serverState: ServerState = {
   consumerDelayMs: 0,
   consumerPaused: false,
   ingest: 'simulator',
+  demo: false,
 }
 
 const zeroStats: StatsDto = { readingsProcessed: 0, alertsRaised: 0, readingsDropped: 0, messagesFailed: 0 }
@@ -81,6 +82,7 @@ describe('reduce', () => {
       stats: zeroStats,
       shutdownSteps: [],
       ingest: 'simulator',
+      demo: false,
     })
   })
 
@@ -341,8 +343,11 @@ describe('alert history and storage', () => {
     expect(isSeverePressure(state.alerts[0])).toBe(true)
   })
 
-  it('remembers where readings come from when a new run resets the rest of the screen', () => {
-    const overMqtt = reduce(initialState, { type: 'server-state', state: { ...serverState, ingest: 'mqtt' } })
+  it('remembers where readings come from, and that the page is public, when a new run resets the rest of the screen', () => {
+    const overMqtt = reduce(initialState, {
+      type: 'server-state',
+      state: { ...serverState, ingest: 'mqtt', demo: true },
+    })
 
     const state = reduce(overMqtt, {
       type: 'run-started',
@@ -354,6 +359,7 @@ describe('alert history and storage', () => {
     })
 
     expect(state.ingest).toBe('mqtt')
+    expect(state.demo).toBe(true)
   })
 
   it('keeps what is known about storage when a new run resets the rest of the screen', () => {

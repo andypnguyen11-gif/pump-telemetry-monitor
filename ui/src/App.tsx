@@ -36,13 +36,22 @@ export default function App() {
       <header className="page-header">
         <h1>Pump Telemetry Monitor</h1>
         <p className="muted">
-          A live view of the real pipeline. Data moves left to right. Press “?” on any box to read what it does and why.
+          A live view of the real pipeline. Data flows from the pumps, through the channel and the consumer, to the alerts. Press “?” on any box to read what it does and why.
         </p>
       </header>
 
       {!state.connected && (
         <p className="banner" role="status">
-          Not connected. Start the host with: <code>dotnet run --project src/PumpTelemetry.Dashboard</code>
+          Not connected to the host. Trying again every two seconds. Running it yourself? Start the host with:{' '}
+          <code>dotnet run --project src/PumpTelemetry.Dashboard</code>
+        </p>
+      )}
+
+      {state.demo && (
+        <p className="notice" role="note">
+          This is a shared public demo, and the controls are real. To keep it working for the next visitor, a paused
+          consumer resumes after 30 seconds, a stopped run restarts after 15 seconds, and a slowed consumer returns to
+          full speed after a minute.
         </p>
       )}
 

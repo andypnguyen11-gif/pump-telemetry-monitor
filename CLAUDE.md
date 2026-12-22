@@ -75,6 +75,7 @@ Data flows one way: device simulators and the silence watchdog write to one chan
 - **Readings from outside are one more producer.** `MqttReadingSource` writes each reading it receives to the channel with `TryWrite` and stamps it on arrival, so every architecture rule about producers still holds. A payload is validated before it is trusted, and a bad one is counted and skipped.
 - **Delivery is at least once.** A duplicate reading is reported as out of order by the detector and stored once.
 - **Metrics are recorded with the built in meters.** `PipelineMetrics` uses `System.Diagnostics.Metrics` and knows nothing about where the numbers go. OpenTelemetry is set up in one place, `DashboardHost`, and only when `OTEL_EXPORTER_OTLP_METRICS_ENDPOINT` is set.
+- **A public page protects itself.** With `DEMO_MODE=true`, `DemoGuard` resumes a paused consumer after 30 seconds, restarts a stopped run after 15, and resets a slowed consumer after 60, and the control endpoints are rate limited per address. The controls themselves stay open, because they are the point of the page.
 - **Stored data has a lifetime.** `RetentionJob` deletes rows older than `RETENTION_HOURS` (default 24).
 
 ## Alert behavior
@@ -89,7 +90,7 @@ Data flows one way: device simulators and the silence watchdog write to one chan
 Every change ships with tests. A change without tests is not done.
 
 - No real waiting. Never use `Task.Delay` or `Thread.Sleep` to wait for a result. A test that needs a running loop waits for its first message or alert, with a timeout.
-- Use `FakeTimeProvider` to drive time in detector tests only. The one exception is the test clock in `AlertDetectorTests` that steps the time of day without any time passing, which `FakeTimeProvider` cannot do. Never use a fake clock to drive timers or delays in the real async pipeline. A pipeline test may use one purely as a source of timestamps.
+- Use `FakeTimeProvider` to drive time in detector tests only. The one exception is the test clock in `AlertDetectorTests` that steps the time of day without any time passing, which `FakeTimeProvider` cannot do. Never use a fake clock to drive timers or delays in the real async pipeline. A pipeline test may use one purely as a source of timestamps. The `DemoGuard` and `PipelineMetrics` tests do the same: the fake clock supplies timestamps, and the test calls the code under test directly.
 - Test the simulator's behavior through `NextReading()`, `NextMessage()`, and `NextDelay()`, which never wait. Its loop has one test: it stops cleanly on cancellation. The watchdog has the same single test.
 - Pipeline tests complete the writer and await the consumer task with a timeout.
 - Each test has one exact expected result. Range checks are only for values that are random by design, such as a simulated pressure, or read from the real clock, such as the timestamp on a tick in the watchdog's loop test.

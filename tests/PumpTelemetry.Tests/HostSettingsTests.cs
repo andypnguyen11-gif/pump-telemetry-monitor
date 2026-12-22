@@ -126,4 +126,23 @@ public class HostSettingsTests
 
         Assert.Equal("MQTT_PORT must be a number from 1 to 65535, but was 'many'.", error.Message);
     }
+
+    [Theory]
+    [InlineData(null, false)]
+    [InlineData("false", false)]
+    [InlineData("true", true)]
+    public void Demo_mode_is_off_unless_it_is_switched_on(string? value, bool expected)
+    {
+        var settings = HostSettings.From(name => name == "DEMO_MODE" ? value : null);
+
+        Assert.Equal(expected, settings.DemoMode);
+    }
+
+    [Fact]
+    public void A_demo_mode_that_is_neither_true_nor_false_is_refused()
+    {
+        var error = Assert.Throws<InvalidOperationException>(() => HostSettings.From(Environment(("DEMO_MODE", "yes"))));
+
+        Assert.Equal("DEMO_MODE must be 'true' or 'false', but was 'yes'.", error.Message);
+    }
 }

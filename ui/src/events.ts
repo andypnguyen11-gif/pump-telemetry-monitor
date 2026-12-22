@@ -110,6 +110,8 @@ export interface ServerState {
   consumerPaused: boolean
   /** Where readings come from: simulators inside the host, or a separate device process over MQTT. */
   ingest: 'simulator' | 'mqtt'
+  /** True on a public page, where the host undoes a pause, a stop, or a slowed consumer after a while. */
+  demo: boolean
 }
 
 /** The answer from GET /api/storage. Enabled is false when the host runs without a database. */

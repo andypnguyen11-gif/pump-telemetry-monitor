@@ -22,7 +22,8 @@ public sealed record SessionState(
     int Capacity,
     int ConsumerDelayMs,
     bool ConsumerPaused,
-    string Ingest);
+    string Ingest,
+    bool Demo);
 
 /// <summary>
 /// Owns one run of the pipeline at a time and the controls the browser can use on it. The run itself is
@@ -33,7 +34,8 @@ public sealed class MonitorSession(
     TimeProvider timeProvider,
     IReadOnlyList<DeviceProfile>? devices = null,
     IReadOnlyList<IPipelineObserver>? observers = null,
-    Func<IReadingSource>? createSource = null)
+    Func<IReadingSource>? createSource = null,
+    bool demo = false)
 {
     // Small on purpose: with a slowed consumer the channel fills, and starts dropping, within seconds.
     public const int ChannelCapacity = 50;
@@ -182,7 +184,8 @@ public sealed class MonitorSession(
                 ChannelCapacity,
                 broadcaster.ConsumerDelayMilliseconds,
                 broadcaster.ConsumerPaused,
-                _ingest);
+                _ingest,
+                demo);
         }
     }
 
