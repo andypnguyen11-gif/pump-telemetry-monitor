@@ -243,6 +243,10 @@ button:disabled {
   gap: 10px;
 }
 
+.ingest-note {
+  font-size: 12px;
+}
+
 .bottom-with-storage {
   grid-template-columns: 1fr 0.8fr 1.2fr;
 }

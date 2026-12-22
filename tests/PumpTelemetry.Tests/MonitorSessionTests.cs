@@ -118,16 +118,16 @@ public class MonitorSessionTests
         var session = Session(Healthy());
         session.Start();
 
-        var result = session.RequestFault("pump-9", DeviceFault.PressureSpike);
+        var result = await session.RequestFaultAsync("pump-9", DeviceFault.PressureSpike);
         await session.StopAsync().WaitAsync(Timeout);
 
         Assert.Equal(FaultResult.UnknownDevice, result);
     }
 
     [Fact]
-    public void A_fault_is_rejected_when_not_running()
+    public async Task A_fault_is_rejected_when_not_running()
     {
-        Assert.Equal(FaultResult.NotRunning, Session(Healthy()).RequestFault("pump-1", DeviceFault.PressureSpike));
+        Assert.Equal(FaultResult.NotRunning, await Session(Healthy()).RequestFaultAsync("pump-1", DeviceFault.PressureSpike));
     }
 
     [Fact]
@@ -137,7 +137,7 @@ public class MonitorSessionTests
         var session = Session(Healthy());
         session.Start();
 
-        var result = session.RequestFault("pump-1", DeviceFault.PressureSpike);
+        var result = await session.RequestFaultAsync("pump-1", DeviceFault.PressureSpike);
         var handled = await ReadUntil(
             subscription,
             "message-handled",

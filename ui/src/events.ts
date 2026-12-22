@@ -108,6 +108,8 @@ export interface ServerState {
   capacity: number
   consumerDelayMs: number
   consumerPaused: boolean
+  /** Where readings come from: simulators inside the host, or a separate device process over MQTT. */
+  ingest: 'simulator' | 'mqtt'
 }
 
 /** The answer from GET /api/storage. Enabled is false when the host runs without a database. */

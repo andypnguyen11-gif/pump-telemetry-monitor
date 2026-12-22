@@ -1,3 +1,5 @@
+using PumpTelemetry.Mqtt;
+
 namespace PumpTelemetry.Dashboard;
 
 /// <summary>
@@ -21,6 +23,12 @@ public sealed record HostSettings
     /// Where to send metrics, as an OTLP over HTTP address. Null means the metrics are recorded but sent nowhere.
     /// </summary>
     public Uri? MetricsEndpoint { get; init; }
+
+    /// <summary>
+    /// The broker to take readings from. Null means the devices are simulated inside the host, which
+    /// needs nothing else running.
+    /// </summary>
+    public MqttEndpoint? Mqtt { get; init; }
 
     /// <summary>Reads the settings through <paramref name="get"/>, which returns null for a name that is not set.</summary>
     public static HostSettings From(Func<string, string?> get)
@@ -50,6 +58,26 @@ public sealed record HostSettings
             }
 
             settings = settings with { MetricsEndpoint = uri };
+        }
+
+        switch (get("INGEST"))
+        {
+            case null or "" or "simulator":
+                break;
+            case "mqtt":
+                var mqttPort = 1883;
+                if (get("MQTT_PORT") is { Length: > 0 } text && (!int.TryParse(text, out mqttPort) || mqttPort is < 1 or > 65535))
+                {
+                    throw new InvalidOperationException($"MQTT_PORT must be a number from 1 to 65535, but was '{text}'.");
+                }
+
+                settings = settings with
+                {
+                    Mqtt = new MqttEndpoint(get("MQTT_HOST") is { Length: > 0 } mqttHost ? mqttHost : "localhost", mqttPort),
+                };
+                break;
+            case var other:
+                throw new InvalidOperationException($"INGEST must be 'simulator' or 'mqtt', but was '{other}'.");
         }
 
         if (get("RETENTION_HOURS") is { Length: > 0 } hours)

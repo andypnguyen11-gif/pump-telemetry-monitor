@@ -63,7 +63,10 @@ public static class DashboardHost
         builder.Services.AddSingleton(services => new MonitorSession(
             services.GetRequiredService<EventBroadcaster>(),
             services.GetRequiredService<TimeProvider>(),
-            observers: [.. Observers(storage, services.GetRequiredService<PipelineMetrics>())]));
+            observers: [.. Observers(storage, services.GetRequiredService<PipelineMetrics>())],
+            createSource: settings.Mqtt is { } mqtt
+                ? () => new MqttSource(mqtt, services.GetRequiredService<TimeProvider>())
+                : null));
         builder.Services.AddSingleton(services => new PipelineMetrics(services.GetRequiredService<TimeProvider>(), storage.Writer));
         AddMetricsExport(builder.Services, settings);
         builder.Services.ConfigureHttpJsonOptions(options =>
@@ -175,7 +178,7 @@ public static class DashboardHost
             }
         });
 
-        app.MapPost("/api/devices/{id}/faults/{kind}", (string id, string kind, MonitorSession session) =>
+        app.MapPost("/api/devices/{id}/faults/{kind}", async (string id, string kind, MonitorSession session) =>
         {
             DeviceFault? fault = kind switch
             {
@@ -189,10 +192,11 @@ public static class DashboardHost
                 return Reason(StatusCodes.Status404NotFound, $"Unknown fault '{kind}'. Use spike, swap, or silence.");
             }
 
-            return session.RequestFault(id, fault.Value) switch
+            return await session.RequestFaultAsync(id, fault.Value) switch
             {
                 FaultResult.Accepted => Results.Accepted(),
                 FaultResult.UnknownDevice => Reason(StatusCodes.Status404NotFound, $"Unknown device '{id}'."),
+                FaultResult.Unavailable => Reason(StatusCodes.Status503ServiceUnavailable, "The devices cannot be reached right now."),
                 _ => Reason(StatusCodes.Status409Conflict, "The pipeline is not running."),
             };
         });

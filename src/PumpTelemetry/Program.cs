@@ -55,8 +55,27 @@ public static class Program
     /// The same run, for a caller that builds the simulators itself so it can keep hold of them, and that
     /// may want to watch the pipeline through an observer or choose the channel's capacity.
     /// </summary>
-    public static async Task<PipelineStats> RunAsync(
+    public static Task<PipelineStats> RunAsync(
         IReadOnlyList<DeviceSimulator> simulators,
+        IAlertSink sink,
+        TimeProvider timeProvider,
+        CancellationTokenSource shutdown,
+        IPipelineObserver? observer = null,
+        int capacity = TelemetryPipeline.DefaultCapacity) =>
+        RunAsync(
+            simulators.Select(simulator => new TelemetryProducer(simulator.RunAsync)).ToList(),
+            sink,
+            timeProvider,
+            shutdown,
+            observer,
+            capacity);
+
+    /// <summary>
+    /// The same run again, for readings that come from anywhere. Each producer is started with the
+    /// channel's writer and the shutdown token, and the watchdog is added to them.
+    /// </summary>
+    public static async Task<PipelineStats> RunAsync(
+        IReadOnlyList<TelemetryProducer> sources,
         IAlertSink sink,
         TimeProvider timeProvider,
         CancellationTokenSource shutdown,
@@ -70,8 +89,8 @@ public static class Program
         // Start the consumer first so nothing waits in the channel longer than it has to.
         var consumer = pipeline.RunAsync();
 
-        var producers = simulators
-            .Select(simulator => simulator.RunAsync(pipeline.Writer, shutdown.Token))
+        var producers = sources
+            .Select(source => source(pipeline.Writer, shutdown.Token))
             .Append(watchdog.RunAsync(pipeline.Writer, shutdown.Token))
             .ToList();
 

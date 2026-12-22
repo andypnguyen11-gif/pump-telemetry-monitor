@@ -45,6 +45,8 @@ docker compose up --build
 | http://localhost:3001 | A Grafana dashboard: throughput, alerts, drops, channel depth and wait, rows stored |
 | http://localhost:9090 | Prometheus, which receives the metrics over OTLP |
 
+In this setup the pumps are a separate container that publishes readings to an MQTT broker (Mosquitto), and the app subscribes. Stop them (`docker compose stop devices`) and all four pumps raise a silence alert within about six seconds.
+
 This also starts Postgres. The host stores every handled reading and every alert in it, in batches, and the page shows alerts from before it was opened. Stop the database while it runs (`docker compose stop postgres`) and the pipeline carries on: the page counts the rows it could not store.
 
 [docs/learning-ui.md](docs/learning-ui.md) describes the page and what to try on it.

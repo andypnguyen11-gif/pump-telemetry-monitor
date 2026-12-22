@@ -107,6 +107,27 @@ public class ProgramTests
     }
 
     [Fact]
+    public async Task Readings_from_a_producer_the_caller_supplies_go_through_the_same_pipeline()
+    {
+        var sink = new SignallingSink();
+        using var shutdown = new CancellationTokenSource();
+        TelemetryProducer producer = async (writer, cancellationToken) =>
+        {
+            var reading = new TelemetryReading("pump-9", DateTimeOffset.UnixEpoch, 130.0, 40.0, 1);
+            await writer.WriteAsync(new TelemetryMessage.Reading(reading, TimeProvider.System.GetTimestamp()), cancellationToken);
+            await Task.Delay(System.Threading.Timeout.Infinite, cancellationToken).ContinueWith(_ => { }, TaskScheduler.Default);
+        };
+
+        var run = Program.RunAsync([producer], sink, TimeProvider.System, shutdown);
+        await sink.FirstAlert.WaitAsync(Timeout);
+        shutdown.Cancel();
+        var stats = await run.WaitAsync(Timeout);
+
+        Assert.Equal(1, stats.ReadingsProcessed);
+        Assert.Equal(1, stats.AlertsRaised);
+    }
+
+    [Fact]
     public void Default_devices_are_the_four_pumps()
     {
         Assert.Equal(["pump-1", "pump-2", "pump-3", "pump-4"], Program.DefaultDevices.Select(d => d.DeviceId));
