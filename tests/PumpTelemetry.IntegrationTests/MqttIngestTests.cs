@@ -87,7 +87,7 @@ public class MqttIngestTests(MosquittoFixture mosquitto)
         await stranger.ConnectAsync(
             new MqttClientOptionsBuilder().WithTcpServer(mosquitto.Endpoint.Host, mosquitto.Endpoint.Port).Build());
         await stranger.PublishStringAsync(MqttContract.ReadingsTopic("pump-c"), "not a reading");
-        var marker = new TelemetryReading("pump-marker", DateTimeOffset.UnixEpoch, 1.0, 1.0, 1);
+        var marker = new TelemetryReading("pump-marker", DateTimeOffset.UnixEpoch, 1.0, 1.0, 1.0, 1.0, 1.0, 1);
         await stranger.PublishBinaryAsync(MqttContract.ReadingsTopic("pump-marker"), MqttContract.Serialize(marker));
 
         // The broker keeps one client's messages in order, so once the marker is here the bad payload has been seen.
@@ -108,7 +108,7 @@ public class MqttIngestTests(MosquittoFixture mosquitto)
         var address = app.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.First();
         using var client = new HttpClient { BaseAddress = new Uri(address), Timeout = Timeout };
         using var events = app.Services.GetRequiredService<EventBroadcaster>().Subscribe();
-        var device = new MqttDevicePublisher(Simulator("pump-1"), mosquitto.Endpoint, TimeProvider.System).RunAsync(stop.Token);
+        var device = new MqttDevicePublisher(Simulator("P-101A"), mosquitto.Endpoint, TimeProvider.System).RunAsync(stop.Token);
 
         string? deviceId = null;
         using (var timeout = new CancellationTokenSource(Timeout))
@@ -124,13 +124,13 @@ public class MqttIngestTests(MosquittoFixture mosquitto)
         }
 
         var state = JsonDocument.Parse(await client.GetStringAsync("/api/state")).RootElement;
-        var fault = await client.PostAsync("/api/devices/pump-1/faults/spike", null);
+        var fault = await client.PostAsync("/api/devices/P-101A/faults/spike", null);
         await stop.CancelAsync();
         await device.WaitAsync(Timeout);
         await app.StopAsync().WaitAsync(Timeout);
         await app.DisposeAsync();
 
-        Assert.Equal("pump-1", deviceId);
+        Assert.Equal("P-101A", deviceId);
         Assert.Equal("mqtt", state.GetProperty("ingest").GetString());
         Assert.Equal(System.Net.HttpStatusCode.Accepted, fault.StatusCode);
     }

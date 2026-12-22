@@ -6,15 +6,33 @@ namespace PumpTelemetry;
 
 public static class Program
 {
+    // The two intake pumps are a matched pair, so they share one design point.
+    private static readonly PumpSpec Intake = new() { DesignPressure = 75.0, DesignFlow = 450.0, FullLoadCurrent = 46.0 };
+
     /// <summary>
     /// One healthy device and one for each kind of fault, so every alert type shows up within about 30 seconds.
     /// </summary>
     public static IReadOnlyList<DeviceProfile> DefaultDevices { get; } =
     [
-        new() { DeviceId = "pump-1", Seed = 1 },
-        new() { DeviceId = "pump-2", Seed = 2, PressureSpikeEvery = 15 },
-        new() { DeviceId = "pump-3", Seed = 3, SequenceSwapEvery = 20 },
-        new() { DeviceId = "pump-4", Seed = 4, SilenceEvery = 25, SilenceDuration = TimeSpan.FromSeconds(7) },
+        new() { DeviceId = "P-101A", Name = "Raw water intake A", Seed = 1, Spec = Intake },
+        new() { DeviceId = "P-101B", Name = "Raw water intake B", Seed = 2, Spec = Intake, PressureSpikeEvery = 15 },
+        new()
+        {
+            DeviceId = "P-201",
+            Name = "Filter feed",
+            Seed = 3,
+            Spec = new() { DesignPressure = 72.0, DesignFlow = 380.0, FullLoadCurrent = 38.0 },
+            SequenceSwapEvery = 20,
+        },
+        new()
+        {
+            DeviceId = "P-301",
+            Name = "High service",
+            Seed = 4,
+            Spec = new() { DesignPressure = 78.0, DesignFlow = 520.0, FullLoadCurrent = 61.0 },
+            SilenceEvery = 25,
+            SilenceDuration = TimeSpan.FromSeconds(7),
+        },
     ];
 
     private static async Task Main()

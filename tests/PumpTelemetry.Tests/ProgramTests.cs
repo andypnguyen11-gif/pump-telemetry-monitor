@@ -113,7 +113,7 @@ public class ProgramTests
         using var shutdown = new CancellationTokenSource();
         TelemetryProducer producer = async (writer, cancellationToken) =>
         {
-            var reading = new TelemetryReading("pump-9", DateTimeOffset.UnixEpoch, 130.0, 40.0, 1);
+            var reading = new TelemetryReading("pump-9", DateTimeOffset.UnixEpoch, 130.0, 40.0, 400.0, 1.0, 42.0, 1);
             await writer.WriteAsync(new TelemetryMessage.Reading(reading, TimeProvider.System.GetTimestamp()), cancellationToken);
             await Task.Delay(System.Threading.Timeout.Infinite, cancellationToken).ContinueWith(_ => { }, TaskScheduler.Default);
         };
@@ -130,7 +130,14 @@ public class ProgramTests
     [Fact]
     public void Default_devices_are_the_four_pumps()
     {
-        Assert.Equal(["pump-1", "pump-2", "pump-3", "pump-4"], Program.DefaultDevices.Select(d => d.DeviceId));
+        Assert.Equal(
+            [
+                ("P-101A", "Raw water intake A"),
+                ("P-101B", "Raw water intake B"),
+                ("P-201", "Filter feed"),
+                ("P-301", "High service"),
+            ],
+            Program.DefaultDevices.Select(d => (d.DeviceId, d.Name)));
     }
 
     private static async Task<(CollectingObserver Observer, PipelineStats Stats)> RunOneSpikingDeviceUntilTheFirstAlert()

@@ -93,7 +93,7 @@ public static class LoadScenario
             for (var i = 0; i < due; i++)
             {
                 sent++;
-                var reading = new TelemetryReading(deviceId, DateTimeOffset.UtcNow, 70.0 + (sent % 20), 40.0, sent);
+                var reading = new TelemetryReading(deviceId, DateTimeOffset.UtcNow, 70.0 + (sent % 20), 40.0, 400.0, 1.0, 42.0, sent);
                 pipeline.Writer.TryWrite(new TelemetryMessage.Reading(reading, Stopwatch.GetTimestamp()));
             }
 

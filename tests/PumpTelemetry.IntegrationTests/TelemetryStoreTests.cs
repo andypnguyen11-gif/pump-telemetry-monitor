@@ -9,7 +9,7 @@ public class TelemetryStoreTests(PostgresFixture postgres)
     private static readonly DateTimeOffset Start = new(2026, 1, 1, 12, 0, 0, TimeSpan.Zero);
 
     private static TelemetryReading Reading(long sequence, string deviceId = "pump-1") =>
-        new(deviceId, Start.AddSeconds(sequence), 70.5 + sequence, 40.25, sequence);
+        new(deviceId, Start.AddSeconds(sequence), 70.5 + sequence, 40.25, 400.5 + sequence, 1.125, 42.75, sequence);
 
     private static Alert PressureAlert(int second, string deviceId = "pump-1") =>
         new(AlertType.PressureHigh, deviceId, Start.AddSeconds(second), "pressure 130.0 psi is above 100.0");
@@ -17,7 +17,10 @@ public class TelemetryStoreTests(PostgresFixture postgres)
     private async Task<List<TelemetryReading>> StoredReadingsAsync()
     {
         await using var command = postgres.DataSource.CreateCommand(
-            "SELECT device_id, recorded_at, pressure, temperature, sequence_number FROM readings ORDER BY device_id, sequence_number");
+            """
+            SELECT device_id, recorded_at, pressure, temperature, flow, vibration, motor_current, sequence_number
+            FROM readings ORDER BY device_id, sequence_number
+            """);
         await using var reader = await command.ExecuteReaderAsync();
 
         var readings = new List<TelemetryReading>();
@@ -28,10 +31,41 @@ public class TelemetryStoreTests(PostgresFixture postgres)
                 reader.GetFieldValue<DateTimeOffset>(1),
                 reader.GetDouble(2),
                 reader.GetDouble(3),
-                reader.GetInt64(4)));
+                reader.GetDouble(4),
+                reader.GetDouble(5),
+                reader.GetDouble(6),
+                reader.GetInt64(7)));
         }
 
         return readings;
+    }
+
+    [Fact]
+    public async Task A_table_from_before_the_extra_measurements_is_upgraded_in_place()
+    {
+        await using (var old = postgres.DataSource.CreateCommand(
+            """
+            DROP TABLE IF EXISTS readings;
+            CREATE TABLE readings (
+                device_id       text             NOT NULL,
+                recorded_at     timestamptz      NOT NULL,
+                sequence_number bigint           NOT NULL,
+                pressure        double precision NOT NULL,
+                temperature     double precision NOT NULL,
+                PRIMARY KEY (device_id, recorded_at, sequence_number)
+            );
+            INSERT INTO readings VALUES ('pump-0', '2026-01-01T12:00:00Z', 1, 70, 40);
+            """))
+        {
+            await old.ExecuteNonQueryAsync();
+        }
+
+        var store = new TelemetryStore(postgres.DataSource);
+        await store.WriteAsync([Reading(1)], []);
+
+        Assert.Equal(
+            [new TelemetryReading("pump-0", Start, 70.0, 40.0, 0.0, 0.0, 0.0, 1), Reading(1)],
+            await StoredReadingsAsync());
     }
 
     [Fact]

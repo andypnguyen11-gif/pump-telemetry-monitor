@@ -22,7 +22,7 @@ public class EventBroadcasterTests
     }
 
     private static TelemetryReading Reading(long sequence = 7) =>
-        new("pump-1", Start, Pressure: 130.0, Temperature: 40.0, sequence);
+        new("pump-1", Start, Pressure: 130.0, Temperature: 40.0, Flow: 400.0, Vibration: 1.0, MotorCurrent: 42.0, sequence);
 
     private MessageHandled HandledReading() => new(
         new TelemetryMessage.Reading(Reading(), _clock.GetTimestamp()),
@@ -91,7 +91,7 @@ public class EventBroadcasterTests
     public void Run_started_resets_the_dropped_count()
     {
         _broadcaster.OnReadingDropped(Reading(1));
-        _broadcaster.Publish(new RunStarted(["pump-1"], 100.0, 5.0, Capacity: 50, ConsumerDelayMs: 0));
+        _broadcaster.Publish(new RunStarted([new DeviceInfo("pump-1", "Intake")], 100.0, 5.0, Capacity: 50, ConsumerDelayMs: 0));
         using var subscription = _broadcaster.Subscribe();
 
         _broadcaster.OnReadingDropped(Reading(2));

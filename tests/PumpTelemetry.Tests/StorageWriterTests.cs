@@ -21,7 +21,7 @@ public class StorageWriterTests
         return Task.CompletedTask;
     }
 
-    private static TelemetryReading Reading(long sequence) => new("pump-1", Start.AddSeconds(sequence), 70.0, 40.0, sequence);
+    private static TelemetryReading Reading(long sequence) => new("pump-1", Start.AddSeconds(sequence), 70.0, 40.0, 400.0, 1.0, 42.0, sequence);
 
     private static MessageHandled Handled(long sequence, params Alert[] alerts) => new(
         new TelemetryMessage.Reading(Reading(sequence), sequence),

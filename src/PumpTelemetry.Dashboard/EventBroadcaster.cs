@@ -160,6 +160,9 @@ public sealed class EventBroadcaster(TimeProvider timeProvider) : IPipelineObser
                     reading.Timestamp,
                     reading.Pressure,
                     reading.Temperature,
+                    reading.Flow,
+                    reading.Vibration,
+                    reading.MotorCurrent,
                     reading.SequenceNumber),
             // How long the message sat in the channel: from when it was written to now.
             timeProvider.GetElapsedTime(stamp).TotalMilliseconds,

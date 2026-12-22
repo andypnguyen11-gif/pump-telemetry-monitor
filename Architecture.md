@@ -92,7 +92,8 @@ flowchart TB
         program["Program.cs<br/>wires everything, owns the CancellationTokenSource,<br/>runs the shutdown order"]
 
         subgraph simulation["Simulation/"]
-            profile["DeviceProfile<br/>seed, ranges, faults"]
+            profile["DeviceProfile<br/>tag, name, seed, design point, faults"]
+            model["PumpModel<br/>pure functions: what the instruments read,<br/>healthy or partway through a machine fault"]
             sim["DeviceSimulator x4<br/>one Task per device, emits every 100 to 500 ms,<br/>NextReading() and NextDelay() have no waiting or I/O"]
         end
 
@@ -144,6 +145,7 @@ flowchart TB
     program -.->|"reads totals at exit"| stats
 
     profile -.->|"configures"| sim
+    model -.->|"signals for the current moment"| sim
     sim ==>|"TelemetryReading, stamped on receipt"| channel
     watchdog ==>|"Tick, stamped when written"| channel
     channel ==>|"messages in arrival order"| consumer

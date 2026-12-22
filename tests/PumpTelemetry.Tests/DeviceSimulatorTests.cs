@@ -68,7 +68,7 @@ public class DeviceSimulatorTests
         var readings = Take(simulator, 2);
 
         Assert.Equal(130.0, readings[0].Pressure);
-        Assert.InRange(readings[1].Pressure, 60.0, 90.0);
+        Assert.InRange(readings[1].Pressure, 73.8, 76.2);
     }
 
     [Fact]
@@ -105,8 +105,12 @@ public class DeviceSimulatorTests
         Assert.All(readings, r =>
         {
             Assert.Equal("pump-1", r.DeviceId);
-            Assert.InRange(r.Pressure, profile.MinPressure, profile.MaxPressure);
-            Assert.InRange(r.Temperature, profile.MinTemperature, profile.MaxTemperature);
+            // The design point, give or take the sensor noise.
+            Assert.InRange(r.Pressure, 73.8, 76.2);
+            Assert.InRange(r.Temperature, 44.6, 45.4);
+            Assert.InRange(r.Flow, 394.0, 406.0);
+            Assert.InRange(r.Vibration, 0.92, 1.08);
+            Assert.InRange(r.MotorCurrent, 41.58, 42.42);
         });
     }
 
@@ -138,7 +142,7 @@ public class DeviceSimulatorTests
 
         var readings = Take(Simulator(profile), 8);
 
-        var spiked = readings.Where(r => r.Pressure > profile.MaxPressure).ToList();
+        var spiked = readings.Where(r => r.Pressure > 100.0).ToList();
         Assert.Equal([4L, 8], spiked.Select(r => r.SequenceNumber));
         Assert.All(spiked, r => Assert.Equal(130.0, r.Pressure));
     }
@@ -176,18 +180,91 @@ public class DeviceSimulatorTests
     [Fact]
     public void Same_seed_produces_the_same_readings_and_delays()
     {
-        static List<(long, double, double, TimeSpan)> Run(int seed)
+        static List<(long, double, double, double, double, double, TimeSpan)> Run(int seed)
         {
             var simulator = Simulator(Healthy(seed));
             return Enumerable.Range(0, 50).Select(_ =>
             {
                 var r = simulator.NextReading();
-                return (r.SequenceNumber, r.Pressure, r.Temperature, simulator.NextDelay());
+                return (r.SequenceNumber, r.Pressure, r.Temperature, r.Flow, r.Vibration, r.MotorCurrent, simulator.NextDelay());
             }).ToList();
         }
 
         Assert.Equal(Run(seed: 42), Run(seed: 42));
         Assert.NotEqual(Run(seed: 42), Run(seed: 43));
+    }
+
+    [Fact]
+    public void A_requested_machine_fault_starts_on_the_next_reading_and_runs_its_course()
+    {
+        var clock = new FakeTimeProvider();
+        var simulator = new DeviceSimulator(Healthy(), clock);
+        simulator.RequestFault(DeviceFault.BearingWear);
+
+        // Time that passes before the next reading is not part of the fault.
+        clock.Advance(TimeSpan.FromSeconds(30));
+        var first = simulator.NextReading();
+        clock.Advance(TimeSpan.FromSeconds(55));
+        var tripped = simulator.NextReading();
+        clock.Advance(TimeSpan.FromSeconds(15));
+        var restarted = simulator.NextReading();
+
+        Assert.InRange(first.Vibration, 0.92, 1.08);
+        Assert.Equal((0.0, 0.0, 0.0), (tripped.Flow, tripped.Vibration, tripped.MotorCurrent));
+        Assert.InRange(tripped.Temperature, 99.6, 100.4);
+        Assert.InRange(restarted.Flow, 394.0, 406.0);
+        Assert.InRange(restarted.Temperature, 44.6, 45.4);
+    }
+
+    [Fact]
+    public void A_second_machine_fault_replaces_the_one_in_progress()
+    {
+        var clock = new FakeTimeProvider();
+        var simulator = new DeviceSimulator(Healthy(), clock);
+        simulator.RequestFault(DeviceFault.BearingWear);
+        simulator.NextReading();
+        clock.Advance(TimeSpan.FromSeconds(55));
+        simulator.RequestFault(DeviceFault.DryRun);
+
+        // The dry run begins here, from a running pump. The bearing fault would have tripped it by now.
+        var replaced = simulator.NextReading();
+        clock.Advance(TimeSpan.FromSeconds(20));
+        var dry = simulator.NextReading();
+
+        Assert.InRange(replaced.Flow, 394.0, 406.0);
+        Assert.Equal(0.0, dry.Flow);
+        Assert.InRange(dry.Temperature, 67.0, 67.8);
+    }
+
+    [Fact]
+    public void A_machine_fault_does_not_change_the_sensor_noise_on_other_signals()
+    {
+        var clock = new FakeTimeProvider();
+        var faulty = new DeviceSimulator(Healthy(), clock);
+        var untouched = new DeviceSimulator(Healthy(), clock);
+        faulty.RequestFault(DeviceFault.BearingWear);
+        faulty.NextReading();
+        untouched.NextReading();
+        clock.Advance(TimeSpan.FromSeconds(27.5));
+
+        var worn = faulty.NextReading();
+        var healthy = untouched.NextReading();
+
+        // Bearing wear leaves pressure and flow alone, so both pumps report the same noisy values.
+        Assert.Equal((healthy.Pressure, healthy.Flow), (worn.Pressure, worn.Flow));
+        Assert.InRange(worn.Vibration, 2.76, 3.25);
+    }
+
+    [Fact]
+    public void A_scheduled_spike_replaces_only_the_pressure()
+    {
+        var spiking = Simulator(Healthy() with { PressureSpikeEvery = 1 }).NextReading();
+        var healthy = Simulator(Healthy()).NextReading();
+
+        Assert.Equal(130.0, spiking.Pressure);
+        Assert.Equal(
+            (healthy.Temperature, healthy.Flow, healthy.Vibration, healthy.MotorCurrent),
+            (spiking.Temperature, spiking.Flow, spiking.Vibration, spiking.MotorCurrent));
     }
 
     [Fact]

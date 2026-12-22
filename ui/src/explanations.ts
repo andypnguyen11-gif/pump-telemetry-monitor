@@ -13,13 +13,17 @@ export const explanations: Record<ComponentKey, Explanation> = {
   pumps: {
     title: 'Device simulators',
     what:
-      'Each pump is one task that builds a reading (pressure, temperature, sequence number), writes it to the channel, then waits 100 to 500 ms. ' +
+      'Each pump is one task that builds a reading, writes it to the channel, then waits 100 to 500 ms. ' +
+      'A reading holds discharge pressure, flow, vibration, bearing temperature, motor current, and a sequence number. ' +
+      'The values come from a small model of a centrifugal pump: it runs where its own curve meets the curve of the piping, with a little sensor noise on top. ' +
       'A reading is stamped with the time the app received it, at the moment it is written.',
     why:
       'Each pump owns its own seeded random generator, because Random is not thread safe and a seed makes a run repeatable. ' +
       'The logic lives in NextReading and NextDelay, which never wait, so tests can call them directly.',
     tryIt:
       'Press Spike, Swap sequence, or Go silent on a pump, then follow that pump through the detector table to the alert feed. ' +
+      'The second row starts a machine fault that unfolds over most of a minute and then clears: press Blocked discharge and watch pressure climb while flow and motor current fall. ' +
+      'A real fault of that kind takes hours to weeks, and these are squeezed short so they can be watched. ' +
       'The cards show the last reading the consumer handled, so they lag when you slow the consumer. ' +
       'While the channel is dropping readings, the reading that carries your fault may be one of the dropped ones, and then nothing shows.',
     source: 'src/PumpTelemetry/Simulation/DeviceSimulator.cs',

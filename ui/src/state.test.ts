@@ -13,7 +13,12 @@ import {
 
 const serverState: ServerState = {
   running: true,
-  devices: ['pump-1', 'pump-2', 'pump-3', 'pump-4'],
+  devices: [
+    { deviceId: 'pump-1', name: 'Intake A' },
+    { deviceId: 'pump-2', name: 'Intake B' },
+    { deviceId: 'pump-3', name: 'Filter feed' },
+    { deviceId: 'pump-4', name: 'High service' },
+  ],
   pressureThreshold: 100,
   silenceTimeoutSeconds: 5,
   capacity: 50,
@@ -34,7 +39,7 @@ function reading(overrides: Partial<MessageHandled> & { pressure?: number; seque
   return {
     type: 'message-handled',
     kind: 'reading',
-    reading: { deviceId: 'pump-1', timestamp: '2026-01-01T00:00:00+00:00', pressure, temperature: 40, sequenceNumber },
+    reading: { deviceId: 'pump-1', timestamp: '2026-01-01T00:00:00+00:00', pressure, temperature: 40, flow: 400, vibration: 1, motorCurrent: 42, sequenceNumber },
     waitedMs: 2,
     alerts: [],
     devices: [{ deviceId: 'pump-1', highestSequence: sequenceNumber, quietSeconds: 0, silenceAlerted: false }],
@@ -70,10 +75,10 @@ describe('reduce', () => {
       consumerDelayMs: 0,
       consumerPaused: false,
       pumps: [
-        { deviceId: 'pump-1', pressures: [] },
-        { deviceId: 'pump-2', pressures: [] },
-        { deviceId: 'pump-3', pressures: [] },
-        { deviceId: 'pump-4', pressures: [] },
+        { deviceId: 'pump-1', name: 'Intake A', pressures: [] },
+        { deviceId: 'pump-2', name: 'Intake B', pressures: [] },
+        { deviceId: 'pump-3', name: 'Filter feed', pressures: [] },
+        { deviceId: 'pump-4', name: 'High service', pressures: [] },
       ],
       channelDepth: 0,
       handledCount: 0,
@@ -99,8 +104,8 @@ describe('reduce', () => {
 
     const state = reduce(loaded, event)
 
-    expect(state.pumps[0]).toEqual({ deviceId: 'pump-1', lastReading: event.reading, pressures: [72.5] })
-    expect(state.pumps[1]).toEqual({ deviceId: 'pump-2', pressures: [] })
+    expect(state.pumps[0]).toEqual({ deviceId: 'pump-1', name: 'Intake A', lastReading: event.reading, pressures: [72.5] })
+    expect(state.pumps[1]).toEqual({ deviceId: 'pump-2', name: 'Intake B', pressures: [] })
     expect(state.channelDepth).toBe(3)
     expect(state.detector).toEqual(event.devices)
     expect(state.stats).toEqual(event.stats)
@@ -108,13 +113,20 @@ describe('reduce', () => {
     expect(state.handledCount).toBe(1)
   })
 
-  it('a reading from a device that was not listed adds a pump', () => {
+  it('a pump keeps its name when its readings arrive', () => {
+    const state = reduce(loaded, reading())
+
+    expect(state.pumps[0]!.name).toBe('Intake A')
+  })
+
+  it('a reading from a device that was not listed adds a pump with no name', () => {
     const event = reading()
     event.reading!.deviceId = 'pump-9'
 
     const state = reduce(loaded, event)
 
     expect(state.pumps.map((p) => p.deviceId)).toEqual(['pump-1', 'pump-2', 'pump-3', 'pump-4', 'pump-9'])
+    expect(state.pumps[4].name).toBe('')
     expect(state.pumps[4].pressures).toEqual([70])
   })
 
@@ -217,7 +229,7 @@ describe('reduce', () => {
 
     const state = reduce(paused, {
       type: 'run-started',
-      devices: ['pump-1'],
+      devices: [{ deviceId: 'pump-1', name: 'Intake A' }],
       pressureThreshold: 100,
       silenceTimeoutSeconds: 5,
       capacity: 50,
@@ -256,7 +268,7 @@ describe('reduce', () => {
 
     state = reduce(state, {
       type: 'run-started',
-      devices: ['pump-1'],
+      devices: [{ deviceId: 'pump-1', name: 'Intake A' }],
       pressureThreshold: 90,
       silenceTimeoutSeconds: 3,
       capacity: 10,
@@ -269,7 +281,7 @@ describe('reduce', () => {
       silenceTimeoutSeconds: 3,
       capacity: 10,
       consumerDelayMs: 200,
-      pumps: [{ deviceId: 'pump-1', pressures: [] }],
+      pumps: [{ deviceId: 'pump-1', name: 'Intake A', pressures: [] }],
     })
   })
 
@@ -291,7 +303,7 @@ describe('reduce', () => {
       { type: 'consumer-delay-changed', milliseconds: 100 },
       { type: 'shutdown-step', step: 'writerCompleted' },
       { type: 'run-stopped', stats: zeroStats, failure: null },
-      { type: 'run-started', devices: ['pump-1'], pressureThreshold: 100, silenceTimeoutSeconds: 5, capacity: 50, consumerDelayMs: 0 },
+      { type: 'run-started', devices: [{ deviceId: 'pump-1', name: 'Intake A' }], pressureThreshold: 100, silenceTimeoutSeconds: 5, capacity: 50, consumerDelayMs: 0 },
     ]
     const actions: Action[] = [...events, { type: 'disconnected' }, { type: 'server-state', state: serverState }]
     const frozen = deepFreeze(reduce(loaded, reading()))
@@ -351,7 +363,7 @@ describe('alert history and storage', () => {
 
     const state = reduce(overMqtt, {
       type: 'run-started',
-      devices: ['pump-1'],
+      devices: [{ deviceId: 'pump-1', name: 'Intake A' }],
       pressureThreshold: 100,
       silenceTimeoutSeconds: 5,
       capacity: 50,
@@ -367,7 +379,7 @@ describe('alert history and storage', () => {
 
     const state = reduce(withStorage, {
       type: 'run-started',
-      devices: ['pump-1'],
+      devices: [{ deviceId: 'pump-1', name: 'Intake A' }],
       pressureThreshold: 100,
       silenceTimeoutSeconds: 5,
       capacity: 50,

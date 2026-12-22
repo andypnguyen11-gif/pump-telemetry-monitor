@@ -369,5 +369,9 @@ One rule held for all of them: the core keeps its rule of no database, network, 
 - [x] **PR 18: Demo mode.** `DemoGuard`, a rate limit on the controls, a notice on the page, and a one column layout for narrow screens.
 - [x] **PR 19: Deployment and documentation.** `.railway/railway.ts`, the live link, and this pass over the documents.
 
+- [x] **PR 20: Pump model, machine faults, and plant tags.** `Simulation/PumpModel` and `PumpSpec`. A reading gains flow, vibration, and motor current. Four machine faults (bearing wear, cavitation, blocked discharge, dry run) are requested like a spike and unfold over time. The devices are renamed to plant tags with display names. The MQTT payload, the `readings` table, the host's events, and the pump cards carry the new values. Design: `docs/superpowers/specs/2026-12-22-realistic-plant-design.md`.
+- [ ] **PR 21: Alert severity, limit alerts, trend warnings, and acknowledge.**
+- [ ] **PR 22: The plant in 3D.**
+
 Done when, for each: `dotnet build` has no warnings, `dotnet test` and the UI tests pass, CI is green on the pull request, and the documents match the code.
 

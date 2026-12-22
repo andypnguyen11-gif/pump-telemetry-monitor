@@ -18,7 +18,7 @@ public class AlertDetectorTests
     }
 
     private static TelemetryReading Reading(string deviceId, long sequence, double pressure = 50.0) =>
-        new(deviceId, Start.AddSeconds(sequence), pressure, Temperature: 40.0, sequence);
+        new(deviceId, Start.AddSeconds(sequence), pressure, Temperature: 40.0, Flow: 400.0, Vibration: 1.0, MotorCurrent: 42.0, sequence);
 
     // Stamps the reading or the tick with the clock's current time, as a producer does when it writes
     // to the channel with a consumer that is keeping up.

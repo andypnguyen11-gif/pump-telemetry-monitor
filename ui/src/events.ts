@@ -3,13 +3,35 @@
 
 export type AlertType = 'pressureHigh' | 'outOfOrder' | 'deviceSilent'
 export type ShutdownStep = 'cancelRequested' | 'producersStopped' | 'writerCompleted' | 'consumerDrained'
-export type Fault = 'pressureSpike' | 'sequenceSwap' | 'silence'
+export type Fault =
+  | 'pressureSpike'
+  | 'sequenceSwap'
+  | 'silence'
+  | 'bearingWear'
+  | 'cavitation'
+  | 'blockedDischarge'
+  | 'dryRun'
 
+/** A device's id, which is its plant tag, and the name the plant knows it by. The name can be empty. */
+export interface DeviceInfo {
+  deviceId: string
+  name: string
+}
+
+/** One set of measurements from one pump. */
 export interface ReadingDto {
   deviceId: string
   timestamp: string
+  /** Discharge pressure, psi. */
   pressure: number
+  /** Bearing temperature, °C. */
   temperature: number
+  /** Gallons a minute. */
+  flow: number
+  /** mm/s RMS at the bearing housing. */
+  vibration: number
+  /** Amps. */
+  motorCurrent: number
   sequenceNumber: number
 }
 
@@ -37,7 +59,7 @@ export interface StatsDto {
 
 export interface RunStarted {
   type: 'run-started'
-  devices: string[]
+  devices: DeviceInfo[]
   pressureThreshold: number
   silenceTimeoutSeconds: number
   capacity: number
@@ -102,7 +124,7 @@ export type DashboardEvent =
 /** The answer from GET /api/state. */
 export interface ServerState {
   running: boolean
-  devices: string[]
+  devices: DeviceInfo[]
   pressureThreshold: number
   silenceTimeoutSeconds: number
   capacity: number

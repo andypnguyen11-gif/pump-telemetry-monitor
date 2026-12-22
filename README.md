@@ -18,7 +18,8 @@ It started as a small console app whose interesting part is the concurrency: sev
 
 | Part | What it does |
 |---|---|
-| **Core** (`src/PumpTelemetry`) | The pipeline: simulators, a bounded channel, a single consumer, the alert detector. Runs by itself as a console app |
+| **Core** (`src/PumpTelemetry`) | The pipeline: simulated pumps, a bounded channel, a single consumer, the alert detector. Runs by itself as a console app |
+| **Pump model** (`src/PumpTelemetry/Simulation`) | Each pump reports pressure, flow, vibration, bearing temperature, and motor current from a small model of a centrifugal pump, and can be given a machine fault that unfolds over time |
 | **Host** (`src/PumpTelemetry.Dashboard`) | Runs the same pipeline behind a web server, streams what it does to a browser, and plugs in everything below |
 | **Page** (`ui/`) | A React page that shows the pipeline working, with controls to inject faults, slow or pause the consumer, and stop the run |
 | **Storage** | Readings and alerts in Postgres, written in batches from a queue of its own so the database can never slow an alert |
@@ -31,7 +32,7 @@ Some numbers, from one machine ([how they were measured](docs/performance.md)):
 
 - The single consumer handles about **500,000 readings a second** with 0.02% dropped and a 99th percentile wait of **1 ms**
 - Postgres storage keeps up to about **50,000 rows a second** with nothing lost
-- **243 automated tests**: 172 unit tests that never sleep, 12 integration tests against a real Postgres and a real MQTT broker, and 59 for the page
+- **284 automated tests**: 211 unit tests that never sleep, 13 integration tests against a real Postgres and a real MQTT broker, and 60 for the page
 
 ## Run it
 
@@ -67,13 +68,13 @@ All three alert types appear within about 30 seconds. Press Ctrl+C to stop.
 
 ```text
 Pump Telemetry Monitor: 4 devices running. Press Ctrl+C to stop.
-23:10:54.651  PressureHigh  pump-2  pressure 130.0 psi is above 100.0
-23:10:56.857  OutOfOrder    pump-3  sequence 20 arrived after 21
-23:11:04.076  DeviceSilent  pump-4  no reading for 5.6 s
+23:34:10.174  PressureHigh  P-101B  pressure 130.0 psi is above 100.0
+23:34:12.071  OutOfOrder    P-201  sequence 20 arrived after 21
+23:34:19.570  DeviceSilent  P-301  no reading for 6.0 s
 Stopped. Readings processed: 352, alerts raised: 12, readings dropped: 0, messages failed: 0.
 ```
 
-Times are UTC. `pump-1` is healthy; the other three each have one fault switched on in `Program.cs`.
+Times are UTC. The devices carry plant tags: `P-101A` and `P-101B` are the raw water intake pair, `P-201` is the filter feed pump, and `P-301` is the high service pump. `P-101A` is healthy; the other three each have one fault switched on in `Program.cs`.
 
 ### The tests
 
@@ -117,6 +118,21 @@ SilenceWatchdog ─────┘    bounded, DropOldest           single consu
 
 `Architecture.md` has the system view, the full component diagram, and the shutdown order.
 
+## The pumps
+
+A pump is not a random number. `PumpModel` works out what a centrifugal pump's instruments would read from two curves: what the pump can deliver, and what the piping needs. The pump runs where they meet. Close the discharge valve and it climbs its curve: pressure rises while flow and motor current fall. `DeviceSimulator` adds a little seeded sensor noise on top.
+
+Four machine faults can be started on any pump. Each unfolds over time and then clears:
+
+| Fault | What the instruments show |
+|---|---|
+| Bearing wear | Vibration grows first and keeps growing. Bearing temperature follows, and the pump trips at 100 °C |
+| Cavitation | Pressure and flow sag and turn erratic, and vibration rises |
+| Blocked discharge | Pressure climbs past the alert threshold toward shutoff while flow collapses, and the pump trips |
+| Dry run | Pressure and flow fall to nothing, the motor draws far less than usual, and the bearing heats until the pump trips |
+
+A real fault of this kind takes hours to weeks. Here each one is squeezed into under a minute so it can be watched. The model is pure functions with no noise and no clock, so every test of it has one exact answer.
+
 ## Concurrency approach
 
 - **One consumer owns all alert state.** Every message is handled on one logical thread, so the detector needs no locks and each device's readings are handled in the order they arrived.
@@ -146,16 +162,18 @@ SilenceWatchdog ─────┘    bounded, DropOldest           single consu
 - Silence is checked once per second, so an alert can arrive up to a second after the 5 second mark.
 - Readings can be dropped under sustained overload. They are counted, not recovered.
 - Thresholds and device profiles are set in code.
+- The pump model is a teaching model. Its curves have the right shape, but its constants are chosen to be watchable and are not fitted to a real pump.
 - The host runs one pipeline in one process. Two copies of it would each raise their own alerts, so it cannot yet be scaled out behind a load balancer.
 - The MQTT broker in Compose accepts anyone, and the public demo's controls are open to anyone. Both are right for a demo and wrong for production, which would need authentication.
 - Detector state lives in memory. A restart forgets the highest sequence number seen for each device and any silence in progress.
 
 ## Tests
 
-172 unit tests run in under a second, and none of them sleeps to wait for a result. 12 integration tests run the SQL against a real Postgres and the MQTT code against a real broker, both started by Testcontainers. 59 more cover the page's state logic.
+211 unit tests run in about a second, and none of them sleeps to wait for a result. 13 integration tests run the SQL against a real Postgres and the MQTT code against a real broker, both started by Testcontainers. 60 more cover the page's state logic.
 
 - **Detector:** pressure boundaries, ordering, duplicates, gaps, independent devices, silence, a consumer that falls behind, and alert text that stays the same under a different culture. Silence tests use `FakeTimeProvider` to move the clock, and a small test clock to step the time of day on its own.
-- **Simulator:** the logic lives in `NextReading()`, `NextMessage()`, and `NextDelay()`, which never wait, so tests call them directly: sequence numbers, each fault, delay ranges, and repeatability from a seed.
+- **Pump model:** each machine fault at fixed moments, with one exact answer each, because the model has no noise and no clock.
+- **Simulator:** the logic lives in `NextReading()`, `NextMessage()`, and `NextDelay()`, which never wait, so tests call them directly: sequence numbers, each fault, a machine fault starting and ending on time, delay ranges, and repeatability from a seed.
 - **Pipeline:**
   - Ordering under load: 5 producers write 1,000 readings each in parallel; exactly 5,000 are processed with no out-of-order alerts.
   - Drop accounting: 25 readings into a channel of 10 before the consumer starts; exactly 15 are dropped and the newest 10 are processed.

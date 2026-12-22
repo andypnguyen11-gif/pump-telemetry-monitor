@@ -109,6 +109,57 @@ public class DashboardHostTests
         }
     }
 
+    [Theory]
+    [InlineData("spike")]
+    [InlineData("swap")]
+    [InlineData("silence")]
+    [InlineData("bearing-wear")]
+    [InlineData("cavitation")]
+    [InlineData("blocked-discharge")]
+    [InlineData("dry-run")]
+    public async Task Each_fault_can_be_requested_by_name(string kind)
+    {
+        var (app, client) = await StartAsync();
+        await using (app)
+        using (client)
+        {
+            var response = await client.PostAsync($"/api/devices/P-101A/faults/{kind}", null);
+
+            Assert.Equal(HttpStatusCode.Accepted, response.StatusCode);
+        }
+    }
+
+    [Fact]
+    public async Task An_unknown_fault_is_refused_with_the_names_that_work()
+    {
+        var (app, client) = await StartAsync();
+        await using (app)
+        using (client)
+        {
+            var response = await client.PostAsync("/api/devices/P-101A/faults/explode", null);
+
+            Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+            Assert.Equal(
+                "Unknown fault 'explode'. Use spike, swap, silence, bearing-wear, cavitation, blocked-discharge, or dry-run.",
+                await response.Content.ReadAsStringAsync());
+        }
+    }
+
+    [Fact]
+    public async Task The_state_lists_each_device_with_its_tag_and_name()
+    {
+        var (app, client) = await StartAsync();
+        await using (app)
+        using (client)
+        {
+            var state = JsonDocument.Parse(await client.GetStringAsync("/api/state")).RootElement;
+
+            Assert.Equal(
+                """[{"deviceId":"P-101A","name":"Raw water intake A"},{"deviceId":"P-101B","name":"Raw water intake B"},{"deviceId":"P-201","name":"Filter feed"},{"deviceId":"P-301","name":"High service"}]""",
+                state.GetProperty("devices").GetRawText());
+        }
+    }
+
     [Fact]
     public async Task Stopping_the_host_stops_the_run()
     {
