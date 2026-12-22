@@ -23,7 +23,11 @@ export function AlertFeed({ alerts }: { alerts: ScreenAlert[] }) {
         const label = labels[alert.type]
         return (
           // Alerts are only ever added at the front, so counting from the end gives each one a stable key.
-          <li key={alerts.length - index} className={isSeverePressure(alert) ? 'alert-severe' : undefined}>
+          <li
+            key={alerts.length - index}
+            className={[isSeverePressure(alert) ? 'alert-severe' : '', alert.earlier ? 'alert-earlier' : ''].join(' ').trim()}
+            title={alert.earlier ? 'Raised before this page connected, read back from the database' : undefined}
+          >
             <span className="muted mono">{time(alert.timestamp)}</span>
             <span className={`badge ${label.badge}`}>
               {label.icon} {label.text}

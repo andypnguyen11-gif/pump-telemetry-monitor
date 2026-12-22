@@ -1,4 +1,4 @@
-export type ComponentKey = 'pumps' | 'ticks' | 'channel' | 'consumer' | 'detector' | 'alerts' | 'stats' | 'shutdown'
+export type ComponentKey = 'pumps' | 'ticks' | 'channel' | 'consumer' | 'detector' | 'alerts' | 'stats' | 'storage' | 'shutdown'
 
 export interface Explanation {
   title: string
@@ -101,6 +101,20 @@ export const explanations: Record<ComponentKey, Explanation> = {
     tryIt:
       'Slow the consumer until readings drop, then stop the run. Processed plus dropped accounts for every reading the pumps wrote.',
     source: 'src/PumpTelemetry/Pipeline/PipelineStats.cs',
+  },
+  storage: {
+    title: 'Postgres storage',
+    what:
+      'Every handled reading and every alert is handed to a storage writer, which saves them to Postgres in batches. ' +
+      'Alerts that are drawn faded in the alert list were read back from the database: they were raised before this page connected.',
+    why:
+      'The writer has its own bounded queue and its own loop, so the consumer hands a row over and carries on at once. ' +
+      'A slow or unreachable database costs stored history, counted here as rows not stored, but it never slows the consumer or holds back an alert. ' +
+      'A reading is keyed on its device, time, and sequence number, so a batch that is retried is stored once.',
+    tryIt:
+      'Trigger a spike, then reload the page. The alert is still in the list, faded, because it came back from the database. ' +
+      'Pause the consumer and the stored counts stop too: only readings the consumer has handled are stored.',
+    source: 'src/PumpTelemetry.Dashboard/Storage/StorageWriter.cs',
   },
   shutdown: {
     title: 'Shutdown order',

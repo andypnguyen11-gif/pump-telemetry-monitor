@@ -56,6 +56,21 @@ public class DashboardHostTests
     }
 
     [Fact]
+    public async Task With_no_database_storage_reports_itself_off_and_there_is_no_alert_history()
+    {
+        var (app, client) = await StartAsync();
+        await using (app)
+        using (client)
+        {
+            var storage = JsonDocument.Parse(await client.GetStringAsync("/api/storage")).RootElement;
+            var history = await client.GetStringAsync("/api/alerts/recent");
+
+            Assert.False(storage.GetProperty("enabled").GetBoolean());
+            Assert.Equal("[]", history);
+        }
+    }
+
+    [Fact]
     public async Task Stopping_the_host_stops_the_run()
     {
         var (app, client) = await StartAsync();

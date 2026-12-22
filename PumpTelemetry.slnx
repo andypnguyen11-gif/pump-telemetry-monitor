@@ -4,6 +4,7 @@
     <Project Path="src/PumpTelemetry/PumpTelemetry.csproj" />
   </Folder>
   <Folder Name="/tests/">
+    <Project Path="tests/PumpTelemetry.IntegrationTests/PumpTelemetry.IntegrationTests.csproj" />
     <Project Path="tests/PumpTelemetry.Tests/PumpTelemetry.Tests.csproj" />
   </Folder>
 </Solution>

@@ -3,7 +3,7 @@ import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { explanations, type ComponentKey } from './explanations'
 
-const keys: ComponentKey[] = ['pumps', 'ticks', 'channel', 'consumer', 'detector', 'alerts', 'stats', 'shutdown']
+const keys: ComponentKey[] = ['pumps', 'ticks', 'channel', 'consumer', 'detector', 'alerts', 'stats', 'storage', 'shutdown']
 const repositoryRoot = resolve(import.meta.dirname, '../..')
 
 describe('explanations', () => {
@@ -19,7 +19,7 @@ describe('explanations', () => {
     expect(existsSync(resolve(repositoryRoot, explanations[key].source))).toBe(true)
   })
 
-  it('covers exactly the eight components', () => {
+  it('covers exactly the nine components', () => {
     expect(Object.keys(explanations).sort()).toEqual([...keys].sort())
   })
 })
