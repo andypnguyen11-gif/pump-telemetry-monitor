@@ -1,4 +1,14 @@
-export type ComponentKey = 'pumps' | 'ticks' | 'channel' | 'consumer' | 'detector' | 'alerts' | 'stats' | 'storage' | 'shutdown'
+export type ComponentKey =
+  | 'pumps'
+  | 'ticks'
+  | 'channel'
+  | 'consumer'
+  | 'detector'
+  | 'active'
+  | 'alerts'
+  | 'stats'
+  | 'storage'
+  | 'shutdown'
 
 export interface Explanation {
   title: string
@@ -72,15 +82,32 @@ export const explanations: Record<ComponentKey, Explanation> = {
   detector: {
     title: 'Alert detector',
     what:
-      'A plain synchronous class that keeps three facts per device: the highest sequence number seen, when the last reading was received, and whether a silence alert is already out. ' +
-      'This table is a copy of that state, taken by the consumer after each message.',
+      'A plain synchronous class that keeps a little state per device: the highest sequence number seen, when the last reading was received, whether a silence alert is already out, ' +
+      'which limits the pump is past, and a smoothed value and rate of change for pressure, vibration, and bearing temperature. ' +
+      'This table is a copy of part of that state, taken by the consumer after each message.',
     why:
       'Pressure alerts on every reading above 100. Out of order alerts when a sequence number is at or below the highest seen, and the highest never moves backwards. ' +
-      'Silence alerts once per outage, and the flag clears when the device sends again.',
+      'Silence alerts once per outage, and the flag clears when the device sends again. ' +
+      'Vibration, bearing temperature, and low flow are states, the way a plant alarm is: one alert when a level is entered, and no more until the value has come back through the limit by 10%. ' +
+      'A trend warning is raised when a rising value is on course to pass its limit within 15 seconds.',
     tryIt:
       'Press Swap sequence and watch the highest sequence jump ahead and then hold while the late reading alerts. ' +
       'Press Go silent and watch the quiet time pass 5.0 s, the flag turn on, and then clear.',
     source: 'src/PumpTelemetry/Alerts/AlertDetector.cs',
+  },
+  active: {
+    title: 'Active alerts',
+    what:
+      'The conditions that hold right now, one row per pump and condition. ' +
+      'The alert list below says when something began. This says whether it is still going on, and whether anyone has acknowledged it.',
+    why:
+      'The detector reports its active states with every handled message, so this list needs no bookkeeping of its own and cannot drift from the detector. ' +
+      'Acknowledging is something a person does, so the host remembers it and the detector knows nothing of it. ' +
+      'An acknowledgement lasts as long as the condition does: when the condition clears it is forgotten, so the next occurrence starts unacknowledged.',
+    tryIt:
+      'Press Bearing wear on a pump. A vibration warning appears here after about 25 seconds, then turns critical, and a temperature row joins it. ' +
+      'Acknowledge one and watch it stay acknowledged until the pump trips and restarts, when every row clears.',
+    source: 'src/PumpTelemetry.Dashboard/AlertAcknowledgements.cs',
   },
   alerts: {
     title: 'Alert sink',
@@ -91,7 +118,8 @@ export const explanations: Record<ComponentKey, Explanation> = {
       'The sink is an interface so tests can collect alerts instead of printing them. ' +
       'Alerts are written one by one, so an alert that cannot be written does not take the others from the same message with it.',
     tryIt:
-      'Trigger each fault and compare the alert text here with the lines in the terminal where the dashboard host is running. They are the same alerts.',
+      'Trigger each fault and compare the alert text here with the lines in the terminal where the dashboard host is running. They are the same alerts. ' +
+      'Press Blocked discharge and look for the trend warning: it arrives about ten seconds before the first high pressure alert.',
     source: 'src/PumpTelemetry/Alerts/ConsoleAlertSink.cs',
   },
   stats: {

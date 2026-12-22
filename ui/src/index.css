@@ -496,6 +496,42 @@ button:disabled {
   opacity: 0.6;
 }
 
+.active-alerts {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.active-alerts li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 4px;
+  border-left: 4px solid transparent;
+}
+
+.active-alerts .badge {
+  margin-left: 0;
+  text-transform: capitalize;
+}
+
+.active-alerts li.unacknowledged-critical {
+  border-left-color: var(--critical);
+  background: color-mix(in srgb, var(--critical) 18%, transparent);
+}
+
+.active-alerts li.unacknowledged-warning {
+  border-left-color: var(--warning);
+  background: color-mix(in srgb, var(--warning) 18%, transparent);
+}
+
+.active-type {
+  flex: 1;
+}
+
 .alert-device {
   font-weight: 600;
 }

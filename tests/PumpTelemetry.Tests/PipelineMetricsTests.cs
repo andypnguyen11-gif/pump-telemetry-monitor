@@ -52,6 +52,7 @@ public class PipelineMetricsTests : IDisposable
         new TelemetryMessage.Reading(new TelemetryReading(deviceId, Start, 70.0, 40.0, 400.0, 1.0, 42.0, 1), stamp),
         alerts,
         [],
+        [],
         depth,
         new PipelineStats());
 
@@ -76,7 +77,7 @@ public class PipelineMetricsTests : IDisposable
     {
         var metrics = Metrics();
 
-        await metrics.OnMessageHandledAsync(new MessageHandled(new TelemetryMessage.Tick(_clock.GetTimestamp()), [], [], 0, new PipelineStats()));
+        await metrics.OnMessageHandledAsync(new MessageHandled(new TelemetryMessage.Tick(_clock.GetTimestamp()), [], [], [], 0, new PipelineStats()));
 
         Assert.Empty(Named("pump.readings.processed"));
         Assert.Single(Named("pump.channel.wait"));
@@ -98,7 +99,7 @@ public class PipelineMetricsTests : IDisposable
     public async Task Each_alert_is_counted_by_type_and_device()
     {
         var metrics = Metrics();
-        var alert = new Alert(AlertType.PressureHigh, "pump-2", Start, "pressure 130.0 psi is above 100.0");
+        var alert = new Alert(AlertType.PressureHigh, AlertSeverity.Critical, "pump-2", Start, "pressure 130.0 psi is above 100.0");
 
         await metrics.OnMessageHandledAsync(Reading("pump-2", _clock.GetTimestamp(), 0, alert));
 

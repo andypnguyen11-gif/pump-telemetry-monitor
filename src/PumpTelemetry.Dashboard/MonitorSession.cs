@@ -1,4 +1,5 @@
 using PumpTelemetry.Alerts;
+using PumpTelemetry.Models;
 using PumpTelemetry.Pipeline;
 using PumpTelemetry.Simulation;
 
@@ -23,7 +24,8 @@ public sealed record SessionState(
     int ConsumerDelayMs,
     bool ConsumerPaused,
     string Ingest,
-    bool Demo);
+    bool Demo,
+    IReadOnlyList<ActiveAlertDto> ActiveAlerts);
 
 /// <summary>
 /// Owns one run of the pipeline at a time and the controls the browser can use on it. The run itself is
@@ -172,6 +174,9 @@ public sealed class MonitorSession(
         }
     }
 
+    /// <summary>Marks an active alert as seen by an operator. False when that alert is not active.</summary>
+    public bool AcknowledgeAlert(string deviceId, AlertType type) => broadcaster.AcknowledgeAlert(deviceId, type);
+
     public SessionState GetState()
     {
         lock (_gate)
@@ -185,7 +190,8 @@ public sealed class MonitorSession(
                 broadcaster.ConsumerDelayMilliseconds,
                 broadcaster.ConsumerPaused,
                 _ingest,
-                demo);
+                demo,
+                broadcaster.ActiveAlerts);
         }
     }
 

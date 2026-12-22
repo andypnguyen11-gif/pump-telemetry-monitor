@@ -38,7 +38,8 @@ Data flows from the pumps, through the channel and the consumer, to the alerts. 
 | Channel | How many messages are waiting, out of a capacity of 50, and how many readings have been dropped. |
 | Consumer | The message it handled last, how long that message waited in the channel, and a slider that slows it down. |
 | Detector state | What the detector knows about each device: highest sequence number seen, how long it has been quiet, and whether a silence alert is out. |
-| Alerts | The newest alerts first, the same text the console prints. A pressure alert at or above 130 psi is drawn in red. |
+| Active alerts | The conditions that hold right now, critical first, one row per pump and condition, each with an Acknowledge button. A row stays until its condition clears. |
+| Alerts | The newest alerts first, the same text the console prints. The color on each badge is the alert's severity. A pressure alert at or above 130 psi is drawn in red. |
 | Totals | Readings processed, alerts raised, readings dropped, messages failed. |
 | Storage | Shown when the host has a database: readings stored, alerts stored, and rows it could not store. Faded alerts in the list were read back from the database. |
 | Shutdown order | The four steps of stopping, lit as they happen, with Stop, Pause, and Start. |
@@ -55,10 +56,11 @@ With `DEMO_MODE=true` the host is safe to leave open to anyone. The controls sti
 |---|---|
 | Press **Spike** on a pump | One `PressureHigh` alert for that pump, and a red dot on its pressure line. Every reading above 100 alerts. There is no cooldown. |
 | Press **Swap sequence** on a pump | The pump sends its next two readings in the wrong order. The detector's highest sequence jumps ahead, then the late reading raises one `OutOfOrder` alert. The highest sequence does not move back. |
-| Press **Blocked discharge** on a pump | Over about 20 seconds its pressure climbs while flow and motor current fall, as the pump is pushed up its curve. `PressureHigh` alerts start when it passes 100 psi. Then the pump trips: everything drops to zero, and 13 seconds later it restarts healthy. |
-| Press **Bearing wear** on a pump | Vibration creeps up for most of a minute, from 1 to 9 mm/s. Bearing temperature only starts to move in the second half. The pump trips at 100 °C and restarts 15 seconds later. |
+| Press **Blocked discharge** on a pump | Over about 20 seconds its pressure climbs while flow and motor current fall, as the pump is pushed up its curve. A `TrendWarning` arrives after about 6 seconds, saying when pressure will pass 100 psi. `PressureHigh` alerts start about 10 seconds later, when it does, and `FlowLow` follows. Then the pump trips: everything drops to zero, and 13 seconds later it restarts healthy. |
+| Press **Bearing wear** on a pump | Vibration creeps up for most of a minute, from 1 to 9 mm/s. Bearing temperature only starts to move in the second half. The alerts tell the story in order: a vibration warning, a trend warning for vibration and one for temperature, the temperature warning, then both critical alerts. The pump trips at 100 °C and restarts 15 seconds later. |
 | Press **Cavitation** on a pump | Pressure and flow sag by about a fifth and jump around from reading to reading, and vibration rises to 6 mm/s. It recovers after 45 seconds. |
 | Press **Dry run** on a pump | Pressure and flow fall to nothing within 4 seconds and the motor current drops to a third. The bearing heats steadily until the pump trips. |
+| Press **Acknowledge** on an active alert | The row loses its color and says acknowledged, for every visitor. It stays that way until the condition clears. The next time the condition happens it starts unacknowledged. |
 | Press **Go silent** on a pump | Its quiet time climbs. Just after it passes 5.0 s, the next tick raises one `DeviceSilent` alert and the flag turns on. The flag clears when the pump sends again. |
 | Move **Delay per message** to 500 ms | The channel fills, the dropped count climbs, and "waited" grows to several seconds. The pumps keep writing at full speed. That is `DropOldest`. A full channel usually reads 49 of 50, because the count is taken just after the consumer removed a message. |
 | Leave the consumer slowed for a minute | `DeviceSilent` alerts start to appear for pumps that never went silent. Waiting in the channel does not distort the silence check, because quiet time is measured between the stamps on the messages. Dropping does: a dropped reading looks like silence, and a dropped tick delays the check. This is the real cost of `DropOldest` under sustained overload. |
@@ -99,6 +101,7 @@ The app needed a few additions so something outside it could watch and poke it. 
 |---|---|---|
 | `IPipelineObserver` | `Pipeline/` | Tells a watcher about each handled message, each dropped reading, and each shutdown step. The consumer awaits it, so a watcher that waits slows the consumer. That is how the delay slider and Pause work. |
 | `AlertDetector.Snapshot` | `Alerts/` | A copy of the per-device state. Only the consumer calls it, so the detector's state still has one owner. |
+| `AlertDetector.ActiveAlerts` | `Alerts/` | The conditions that hold right now, passed to the observer with each handled message. The host adds who has acknowledged what. |
 | `DeviceSimulator.RequestFault` | `Simulation/` | Asks a pump for one spike, swap, or silence, or starts a machine fault. Requests come from another thread, so the pending flags use `Interlocked`. This is a second piece of shared state next to the dropped readings counter. |
 | A second `Program.RunAsync` overload | `Program.cs` | Accepts simulators the caller built, an observer, and a channel capacity. The shutdown order itself did not change. |
 

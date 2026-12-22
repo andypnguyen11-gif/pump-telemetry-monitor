@@ -49,6 +49,23 @@ public class TelemetryPipelineTests
     }
 
     [Fact]
+    public async Task Observer_sees_which_conditions_are_still_active_after_each_message()
+    {
+        var observer = new CollectingObserver();
+        var pipeline = Pipeline(observer: observer);
+        Write(pipeline, Reading("pump-1", 1, pressure: 130.0));
+        Write(pipeline, Reading("pump-1", 2));
+        pipeline.Writer.Complete();
+
+        await pipeline.RunAsync().WaitAsync(Timeout);
+
+        Assert.Equal(
+            [new ActiveAlert("pump-1", AlertType.PressureHigh, AlertSeverity.Critical)],
+            observer.Handled[0].ActiveAlerts);
+        Assert.Empty(observer.Handled[1].ActiveAlerts);
+    }
+
+    [Fact]
     public async Task Observer_sees_ticks()
     {
         var observer = new CollectingObserver();

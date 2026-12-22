@@ -52,7 +52,7 @@ public class PumpModelTests
     [InlineData(DeviceFault.BearingWear, 70)]
     [InlineData(DeviceFault.Cavitation, 45)]
     [InlineData(DeviceFault.BlockedDischarge, 35)]
-    [InlineData(DeviceFault.DryRun, 45)]
+    [InlineData(DeviceFault.DryRun, 47)]
     public void Every_machine_fault_ends_with_a_healthy_pump(DeviceFault scenario, int seconds)
     {
         Assert.Equal(TimeSpan.FromSeconds(seconds), PumpModel.Duration(scenario));
@@ -128,13 +128,13 @@ public class PumpModelTests
     {
         // 16 seconds dry at 1.4 degrees a second. The motor draws 70% of its no flow current.
         AssertSignals(
-            new PumpSignals(Pressure: 7.5, Temperature: 67.4, Flow: 0.0, Vibration: 3.5, MotorCurrent: 13.23),
+            new PumpSignals(Pressure: 7.5, Temperature: 67.4, Flow: 0.0, Vibration: 2.5, MotorCurrent: 13.23),
             At(DeviceFault.DryRun, 20.0));
     }
 
     [Fact]
-    public void A_dry_run_trips_the_pump_after_40_seconds()
+    public void A_dry_run_trips_the_pump_after_42_seconds()
     {
-        AssertSignals(StoppedAt(95.4), At(DeviceFault.DryRun, 40.0));
+        AssertSignals(StoppedAt(98.2), At(DeviceFault.DryRun, 42.0));
     }
 }

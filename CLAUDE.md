@@ -9,6 +9,8 @@ Pump Telemetry Monitor watches telemetry from four pumps and raises an alert whe
 - pressure above a threshold
 - a sequence number that arrives out of order
 - a device that has been silent for more than 5 seconds
+- vibration or bearing temperature past a warning or critical limit, or flow below a limit
+- a value rising fast enough to pass its limit within 15 seconds
 
 It has two layers, and they follow different rules:
 
@@ -78,6 +80,7 @@ Data flows one way: device simulators and the silence watchdog write to one chan
 - **Delivery is at least once.** A duplicate reading is reported as out of order by the detector and stored once.
 - **Metrics are recorded with the built in meters.** `PipelineMetrics` uses `System.Diagnostics.Metrics` and knows nothing about where the numbers go. OpenTelemetry is set up in one place, `DashboardHost`, and only when `OTEL_EXPORTER_OTLP_METRICS_ENDPOINT` is set.
 - **A public page protects itself.** With `DEMO_MODE=true`, `DemoGuard` resumes a paused consumer after 30 seconds, restarts a stopped run after 15, and resets a slowed consumer after 60, and the control endpoints are rate limited per address. The controls themselves stay open, because they are the point of the page.
+- **Acknowledging is the host's business.** `AlertAcknowledgements` remembers which active alerts an operator has acknowledged and forgets one when its condition clears. The detector knows nothing of it.
 - **Stored data has a lifetime.** `RetentionJob` deletes rows older than `RETENTION_HOURS` (default 24).
 
 ## Alert behavior
@@ -85,6 +88,11 @@ Data flows one way: device simulators and the silence watchdog write to one chan
 - **Pressure:** every reading above the threshold alerts. A reading exactly at the threshold does not. There is no cooldown.
 - **Out of order:** a reading alerts when its sequence number is at or below the highest one seen for that device. A duplicate therefore alerts. The highest value seen does not move backwards.
 - **Gaps:** a jump forward (5, then 8) does not alert and is not tracked.
+- **Severity:** every alert is `Warning` or `Critical`. `PressureHigh` and `DeviceSilent` are critical, `OutOfOrder` is a warning.
+- **Limit alerts are states:** `VibrationHigh` (warning above 2.8 mm/s, critical above 7.1), `TemperatureHigh` (warning above 80 °C, critical above 95), and `FlowLow` (critical below 150 gpm) alert once when a level is entered and not again while the value stays there. A value exactly at a limit does not alert. The state clears when the value comes back through its limit by `ClearMargin` (10%). A critical state that eases becomes a warning without a new alert.
+- **Trend warning:** pressure, vibration, and bearing temperature each have a smoothed value and rate (exponential averages with a 2 second time constant, timed from the receive stamps). One `TrendWarning` is raised when a rising value is on course to pass its limit within 15 seconds, and it is armed again when the rate is no longer positive. A reading at or past the limit is not fed to the trend. While flow is low the trends are reset, so a restart is not mistaken for a climb.
+- **Out of order readings change no state:** they raise `OutOfOrder` (and `PressureHigh` if above the threshold) but do not move a limit state or a trend.
+- **Active alerts:** `AlertDetector.ActiveAlerts()` lists the conditions that hold now. It is a copy for the consumer to pass on, like `Snapshot`.
 - **Silence:** a device alerts once when it has been quiet for more than 5 seconds, measured as elapsed time from when the app received its last reading to when the tick was written. Time a message spends waiting in the channel does not count. The alert resets when the device sends again. A device that has never sent a reading is not tracked.
 
 ## Testing

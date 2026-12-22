@@ -37,6 +37,11 @@ public sealed class TelemetryStore(NpgsqlDataSource dataSource)
             UNIQUE (device_id, type, raised_at, detail)
         );
         CREATE INDEX IF NOT EXISTS alerts_raised_at_idx ON alerts (raised_at DESC);
+
+        -- Also added later. Alerts stored before then were of three types, whose severity is known.
+        ALTER TABLE alerts ADD COLUMN IF NOT EXISTS severity text;
+        UPDATE alerts SET severity = CASE WHEN type = 'OutOfOrder' THEN 'Warning' ELSE 'Critical' END WHERE severity IS NULL;
+        ALTER TABLE alerts ALTER COLUMN severity SET NOT NULL;
         """;
 
     // Named in every statement that moves readings, so none of them depends on the order of the table's columns.
@@ -99,7 +104,7 @@ public sealed class TelemetryStore(NpgsqlDataSource dataSource)
     {
         await EnsureSchemaAsync(cancellationToken);
         await using var command = dataSource.CreateCommand(
-            "SELECT type, device_id, raised_at, detail FROM alerts ORDER BY raised_at DESC, id DESC LIMIT $1");
+            "SELECT type, severity, device_id, raised_at, detail FROM alerts ORDER BY raised_at DESC, id DESC LIMIT $1");
         command.Parameters.AddWithValue(limit);
 
         var alerts = new List<Alert>();
@@ -108,9 +113,10 @@ public sealed class TelemetryStore(NpgsqlDataSource dataSource)
         {
             alerts.Add(new Alert(
                 Enum.Parse<AlertType>(reader.GetString(0)),
-                reader.GetString(1),
-                reader.GetFieldValue<DateTimeOffset>(2),
-                reader.GetString(3)));
+                Enum.Parse<AlertSeverity>(reader.GetString(1)),
+                reader.GetString(2),
+                reader.GetFieldValue<DateTimeOffset>(3),
+                reader.GetString(4)));
         }
 
         return alerts;
@@ -179,7 +185,7 @@ public sealed class TelemetryStore(NpgsqlDataSource dataSource)
         await move.ExecuteNonQueryAsync(cancellationToken);
     }
 
-    // Alerts are few, so they go in as one statement fed by four arrays, one per column.
+    // Alerts are few, so they go in as one statement fed by five arrays, one per column.
     private static async Task InsertAlertsAsync(
         NpgsqlConnection connection,
         NpgsqlTransaction transaction,
@@ -188,13 +194,14 @@ public sealed class TelemetryStore(NpgsqlDataSource dataSource)
     {
         await using var insert = new NpgsqlCommand(
             """
-            INSERT INTO alerts (type, device_id, raised_at, detail)
-            SELECT * FROM unnest($1::text[], $2::text[], $3::timestamptz[], $4::text[])
+            INSERT INTO alerts (type, severity, device_id, raised_at, detail)
+            SELECT * FROM unnest($1::text[], $2::text[], $3::text[], $4::timestamptz[], $5::text[])
             ON CONFLICT DO NOTHING
             """,
             connection,
             transaction);
         insert.Parameters.AddWithValue(alerts.Select(a => a.Type.ToString()).ToArray());
+        insert.Parameters.AddWithValue(alerts.Select(a => a.Severity.ToString()).ToArray());
         insert.Parameters.AddWithValue(alerts.Select(a => a.DeviceId).ToArray());
         insert.Parameters.AddWithValue(alerts.Select(a => a.Timestamp.ToUniversalTime()).ToArray());
         insert.Parameters.AddWithValue(alerts.Select(a => a.Detail).ToArray());

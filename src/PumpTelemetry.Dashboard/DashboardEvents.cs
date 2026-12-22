@@ -26,6 +26,7 @@ public sealed record MessageHandledEvent(
     double WaitedMs,
     IReadOnlyList<AlertDto> Alerts,
     IReadOnlyList<DeviceDto> Devices,
+    IReadOnlyList<ActiveAlertDto> ActiveAlerts,
     int ChannelDepth,
     StatsDto Stats) : DashboardEvent("message-handled");
 
@@ -33,6 +34,8 @@ public sealed record ReadingDropped(string DeviceId, long SequenceNumber, long D
     : DashboardEvent("reading-dropped");
 
 public sealed record FaultRequested(string DeviceId, DeviceFault Fault) : DashboardEvent("fault-requested");
+
+public sealed record AlertAcknowledged(string DeviceId, AlertType AlertType) : DashboardEvent("alert-acknowledged");
 
 public sealed record ConsumerDelayChanged(int Milliseconds) : DashboardEvent("consumer-delay-changed");
 
@@ -53,7 +56,14 @@ public sealed record ReadingDto(
     double MotorCurrent,
     long SequenceNumber);
 
-public sealed record AlertDto(AlertType Type, string DeviceId, DateTimeOffset Timestamp, string Detail);
+public sealed record AlertDto(AlertType Type, AlertSeverity Severity, string DeviceId, DateTimeOffset Timestamp, string Detail)
+{
+    public static AlertDto From(Alert alert) =>
+        new(alert.Type, alert.Severity, alert.DeviceId, alert.Timestamp, alert.Detail);
+}
+
+/// <summary>A condition that holds right now, and whether someone has acknowledged it.</summary>
+public sealed record ActiveAlertDto(string DeviceId, AlertType Type, AlertSeverity Severity, bool Acknowledged);
 
 public sealed record DeviceDto(string DeviceId, long HighestSequence, double QuietSeconds, bool SilenceAlerted);
 

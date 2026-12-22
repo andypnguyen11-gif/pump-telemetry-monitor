@@ -27,11 +27,12 @@ public class StorageWriterTests
         new TelemetryMessage.Reading(Reading(sequence), sequence),
         alerts,
         [],
+        [],
         0,
         new PipelineStats());
 
     private static Alert PressureAlert(long sequence) =>
-        new(AlertType.PressureHigh, "pump-1", Start.AddSeconds(sequence), "pressure 130.0 psi is above 100.0");
+        new(AlertType.PressureHigh, AlertSeverity.Critical, "pump-1", Start.AddSeconds(sequence), "pressure 130.0 psi is above 100.0");
 
     [Fact]
     public async Task Rows_that_gathered_are_written_as_one_batch()
@@ -96,9 +97,9 @@ public class StorageWriterTests
     [Fact]
     public async Task A_tick_stores_only_the_alerts_it_raised()
     {
-        var silent = new Alert(AlertType.DeviceSilent, "pump-1", Start, "no reading for 5.6 s");
+        var silent = new Alert(AlertType.DeviceSilent, AlertSeverity.Critical, "pump-1", Start, "no reading for 5.6 s");
         var writer = new StorageWriter(Record, TimeProvider.System, NoWaiting);
-        await writer.OnMessageHandledAsync(new MessageHandled(new TelemetryMessage.Tick(1), [silent], [], 0, new PipelineStats()));
+        await writer.OnMessageHandledAsync(new MessageHandled(new TelemetryMessage.Tick(1), [silent], [], [], 0, new PipelineStats()));
         writer.Complete();
 
         await writer.RunAsync().WaitAsync(Timeout);

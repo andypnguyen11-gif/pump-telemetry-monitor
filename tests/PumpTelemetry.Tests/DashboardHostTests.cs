@@ -161,6 +161,36 @@ public class DashboardHostTests
     }
 
     [Fact]
+    public async Task Acknowledging_an_alert_that_is_not_active_is_a_conflict()
+    {
+        var (app, client) = await StartAsync();
+        await using (app)
+        using (client)
+        {
+            var response = await client.PostAsync("/api/alerts/P-101A/vibrationHigh/ack", null);
+
+            Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+            Assert.Equal("That alert is not active.", await response.Content.ReadAsStringAsync());
+        }
+    }
+
+    [Theory]
+    [InlineData("explosion")]
+    [InlineData("3")]
+    public async Task Acknowledging_an_alert_type_that_does_not_exist_is_not_found(string type)
+    {
+        var (app, client) = await StartAsync();
+        await using (app)
+        using (client)
+        {
+            var response = await client.PostAsync($"/api/alerts/P-101A/{type}/ack", null);
+
+            Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+            Assert.Equal($"Unknown alert type '{type}'.", await response.Content.ReadAsStringAsync());
+        }
+    }
+
+    [Fact]
     public async Task Stopping_the_host_stops_the_run()
     {
         var (app, client) = await StartAsync();

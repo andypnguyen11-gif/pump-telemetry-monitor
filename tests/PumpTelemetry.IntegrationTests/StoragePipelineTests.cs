@@ -54,7 +54,7 @@ public class StoragePipelineTests(PostgresFixture postgres)
 
         Assert.Equal(3, await store.CountReadingsAsync());
         Assert.Equal(
-            [new Alert(AlertType.PressureHigh, "pump-1", Start.AddSeconds(2), "pressure 130.0 psi is above 100.0")],
+            [new Alert(AlertType.PressureHigh, AlertSeverity.Critical, "pump-1", Start.AddSeconds(2), "pressure 130.0 psi is above 100.0")],
             await store.RecentAlertsAsync(10));
         Assert.Equal(new StorageStats(3, 1, 0, 0, null), writer.Stats);
     }

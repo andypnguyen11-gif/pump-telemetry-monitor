@@ -66,7 +66,7 @@ Four machine faults join `DeviceFault`. Each is requested the same way a spike i
 | `BearingWear` | Vibration grows exponentially from 1 to 9 mm/s over 55 s. Bearing temperature follows later, reaching 100 °C. Current creeps up. | Trips on temperature at 55 s, restarts at 70 s |
 | `Cavitation` | Suction is restricted over 15 s, held, then restored. Pressure and flow sag and turn erratic. Vibration reaches 6 mm/s. | Recovers at 45 s |
 | `BlockedDischarge` | The discharge valve closes over 25 s. Pressure climbs past the 100 psi threshold toward shutoff, flow collapses, current falls. | Trips on pressure at 22 s, restarts at 35 s |
-| `DryRun` | Suction is lost in 4 s. Pressure and flow fall to nothing, current drops to an underload, bearing temperature climbs steadily. | Trips on temperature at 40 s, restarts at 45 s |
+| `DryRun` | Suction is lost in 4 s. Pressure and flow fall to nothing, current drops to an underload, bearing temperature climbs steadily. | Trips on temperature at 42 s, restarts at 47 s |
 
 Scenario progress is measured with `TimeProvider.GetTimestamp()` from the reading at which it started. The request arrives from another thread, so it is handed over with `Interlocked`, the same way the three existing faults are.
 
@@ -85,7 +85,7 @@ Scenario progress is measured with `TimeProvider.GetTimestamp()` from the readin
 
 ### Limit alerts
 
-Three new alert types watch the new signals. Unlike `PressureHigh` they are states, the way a plant alarm is: one alert when the value enters a level, nothing while it stays, and a clear when it comes back through the limit by a margin of 5%. The margin stops a value that hovers at a limit from alerting over and over.
+Three new alert types watch the new signals. Unlike `PressureHigh` they are states, the way a plant alarm is: one alert when the value enters a level, nothing while it stays, and a clear when it comes back through the limit by a margin of 10%. The margin stops a value that hovers at a limit from alerting over and over.
 
 | Type | Warning | Critical |
 |---|---|---|
@@ -101,7 +101,7 @@ A reading that arrived out of order is older than what the detector already know
 
 `TrendWarning` fires when a signal is rising fast enough to pass its limit soon: pressure toward its threshold, vibration and temperature toward their critical limits.
 
-For each signal the detector keeps a smoothed value and a smoothed rate of change, both exponential averages with a 2 second time constant, updated from the receive stamps on the messages. When the value is below the limit, the rate is positive, and `(limit - value) / rate` is 20 seconds or less, it raises one warning that says the rate and the projected time. It is armed again once the rate is no longer positive.
+For each signal the detector keeps a smoothed value and a smoothed rate of change, both exponential averages with a 2 second time constant, updated from the receive stamps on the messages. When the value is below the limit, the rate is positive, and `(limit - value) / rate` is 15 seconds or less, it raises one warning that says the rate and the projected time. It is armed again once the rate is no longer positive.
 
 A reading at or above the limit is not fed to the trend, because the limit alert already covers it. That also keeps a single pressure spike from looking like a steep rise.
 

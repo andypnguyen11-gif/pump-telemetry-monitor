@@ -26,13 +26,15 @@ public class EventBroadcasterTests
 
     private MessageHandled HandledReading() => new(
         new TelemetryMessage.Reading(Reading(), _clock.GetTimestamp()),
-        [new Alert(AlertType.PressureHigh, "pump-1", Start, "pressure 130.0 psi is above 100.0")],
+        [new Alert(AlertType.PressureHigh, AlertSeverity.Critical, "pump-1", Start, "pressure 130.0 psi is above 100.0")],
         [new DeviceSnapshot("pump-1", 7, TimeSpan.Zero, SilenceAlerted: false)],
+        [new ActiveAlert("pump-1", AlertType.PressureHigh, AlertSeverity.Critical)],
         ChannelDepth: 3,
         new PipelineStats());
 
     private MessageHandled HandledTick() => new(
         new TelemetryMessage.Tick(_clock.GetTimestamp()),
+        [],
         [],
         [],
         ChannelDepth: 0,
@@ -59,8 +61,53 @@ public class EventBroadcasterTests
         Assert.Equal(7, json.GetProperty("reading").GetProperty("sequenceNumber").GetInt64());
         Assert.Equal(250, json.GetProperty("waitedMs").GetDouble());
         Assert.Equal("pressureHigh", json.GetProperty("alerts")[0].GetProperty("type").GetString());
+        Assert.Equal("critical", json.GetProperty("alerts")[0].GetProperty("severity").GetString());
+        Assert.Equal(
+            """[{"deviceId":"pump-1","type":"pressureHigh","severity":"critical","acknowledged":false}]""",
+            json.GetProperty("activeAlerts").GetRawText());
         Assert.Equal(7, json.GetProperty("devices")[0].GetProperty("highestSequence").GetInt64());
         Assert.Equal(3, json.GetProperty("channelDepth").GetInt32());
+    }
+
+    [Fact]
+    public async Task An_acknowledged_alert_is_published_and_stays_acknowledged_while_it_is_active()
+    {
+        using var subscription = _broadcaster.Subscribe();
+        await _broadcaster.OnMessageHandledAsync(HandledReading());
+        ReadOne(subscription);
+
+        var accepted = _broadcaster.AcknowledgeAlert("pump-1", AlertType.PressureHigh);
+        var acknowledged = ReadOne(subscription);
+        await _broadcaster.OnMessageHandledAsync(HandledReading());
+        var next = ReadOne(subscription);
+
+        Assert.True(accepted);
+        Assert.Equal(
+            """{"deviceId":"pump-1","alertType":"pressureHigh","type":"alert-acknowledged"}""",
+            acknowledged.GetRawText());
+        Assert.True(next.GetProperty("activeAlerts")[0].GetProperty("acknowledged").GetBoolean());
+        Assert.True(Assert.Single(_broadcaster.ActiveAlerts).Acknowledged);
+    }
+
+    [Fact]
+    public void Acknowledging_an_alert_that_is_not_active_is_refused_and_publishes_nothing()
+    {
+        using var subscription = _broadcaster.Subscribe();
+
+        var accepted = _broadcaster.AcknowledgeAlert("pump-1", AlertType.PressureHigh);
+
+        Assert.False(accepted);
+        Assert.False(subscription.Reader.TryRead(out _));
+    }
+
+    [Fact]
+    public async Task A_new_run_starts_with_nothing_active()
+    {
+        await _broadcaster.OnMessageHandledAsync(HandledReading());
+
+        _broadcaster.Publish(new RunStarted([new DeviceInfo("pump-1", "Intake")], 100.0, 5.0, Capacity: 50, ConsumerDelayMs: 0));
+
+        Assert.Empty(_broadcaster.ActiveAlerts);
     }
 
     [Fact]

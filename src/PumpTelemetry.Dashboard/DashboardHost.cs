@@ -7,6 +7,7 @@ using OpenTelemetry.Metrics;
 using OpenTelemetry.Resources;
 using PumpTelemetry.Dashboard.Metrics;
 using PumpTelemetry.Dashboard.Storage;
+using PumpTelemetry.Models;
 using PumpTelemetry.Mqtt;
 using PumpTelemetry.Pipeline;
 using PumpTelemetry.Simulation;
@@ -220,7 +221,7 @@ public static class DashboardHost
             {
                 var alerts = await storage.Store.RecentAlertsAsync(Math.Clamp(limit ?? 50, 1, 200), cancellationToken);
                 return Results.Json(
-                    alerts.Select(a => new AlertDto(a.Type, a.DeviceId, a.Timestamp, a.Detail)),
+                    alerts.Select(AlertDto.From),
                     DashboardJson.Options);
             }
             catch (Exception ex) when (ex is NpgsqlException or TimeoutException)
@@ -254,6 +255,19 @@ public static class DashboardHost
                 FaultResult.Unavailable => Reason(StatusCodes.Status503ServiceUnavailable, "The devices cannot be reached right now."),
                 _ => Reason(StatusCodes.Status409Conflict, "The pipeline is not running."),
             };
+        });
+
+        controls.MapPost("/alerts/{deviceId}/{type}/ack", (string deviceId, string type, MonitorSession session) =>
+        {
+            // A number parses as an enum too, so only a name is accepted.
+            if (!Enum.TryParse<AlertType>(type, ignoreCase: true, out var alertType) || !Enum.IsDefined(alertType) || int.TryParse(type, out _))
+            {
+                return Reason(StatusCodes.Status404NotFound, $"Unknown alert type '{type}'.");
+            }
+
+            return session.AcknowledgeAlert(deviceId, alertType)
+                ? Results.NoContent()
+                : Reason(StatusCodes.Status409Conflict, "That alert is not active.");
         });
 
         controls.MapPost("/consumer/delay", async (HttpContext context, MonitorSession session) =>

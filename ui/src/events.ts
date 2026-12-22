@@ -1,7 +1,16 @@
 // The shapes the dashboard host sends. They mirror src/PumpTelemetry.Dashboard/DashboardEvents.cs,
 // which writes camelCase property names and enums as camelCase strings.
 
-export type AlertType = 'pressureHigh' | 'outOfOrder' | 'deviceSilent'
+export type AlertType =
+  | 'pressureHigh'
+  | 'outOfOrder'
+  | 'deviceSilent'
+  | 'vibrationHigh'
+  | 'temperatureHigh'
+  | 'flowLow'
+  | 'trendWarning'
+/** Critical needs someone now. A warning is worth a look. */
+export type AlertSeverity = 'warning' | 'critical'
 export type ShutdownStep = 'cancelRequested' | 'producersStopped' | 'writerCompleted' | 'consumerDrained'
 export type Fault =
   | 'pressureSpike'
@@ -37,6 +46,7 @@ export interface ReadingDto {
 
 export interface AlertDto {
   type: AlertType
+  severity: AlertSeverity
   deviceId: string
   timestamp: string
   detail: string
@@ -48,6 +58,15 @@ export interface DeviceDto {
   highestSequence: number
   quietSeconds: number
   silenceAlerted: boolean
+}
+
+/** A condition that holds right now, as opposed to the moment its alert was raised. */
+export interface ActiveAlertDto {
+  deviceId: string
+  type: AlertType
+  severity: AlertSeverity
+  /** True once someone has pressed Acknowledge. It lasts until the condition clears. */
+  acknowledged: boolean
 }
 
 export interface StatsDto {
@@ -73,6 +92,7 @@ export interface MessageHandled {
   waitedMs: number
   alerts: AlertDto[]
   devices: DeviceDto[]
+  activeAlerts: ActiveAlertDto[]
   channelDepth: number
   stats: StatsDto
 }
@@ -88,6 +108,12 @@ export interface FaultRequested {
   type: 'fault-requested'
   deviceId: string
   fault: Fault
+}
+
+export interface AlertAcknowledged {
+  type: 'alert-acknowledged'
+  deviceId: string
+  alertType: AlertType
 }
 
 export interface ConsumerDelayChanged {
@@ -116,6 +142,7 @@ export type DashboardEvent =
   | MessageHandled
   | ReadingDropped
   | FaultRequested
+  | AlertAcknowledged
   | ConsumerDelayChanged
   | ConsumerPauseChanged
   | ShutdownStepEvent
@@ -134,6 +161,7 @@ export interface ServerState {
   ingest: 'simulator' | 'mqtt'
   /** True on a public page, where the host undoes a pause, a stop, or a slowed consumer after a while. */
   demo: boolean
+  activeAlerts: ActiveAlertDto[]
 }
 
 /** The answer from GET /api/storage. Enabled is false when the host runs without a database. */
