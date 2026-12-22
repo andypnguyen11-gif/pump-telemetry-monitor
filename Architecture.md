@@ -1,8 +1,85 @@
 # Architecture
 
-Pump Telemetry Monitor is a single console process. There is no client, server, network call, or database: the "devices" are tasks inside the app, and they talk to the processing code through one in-memory channel.
+Pump Telemetry Monitor has two layers.
 
-## Components and connections
+- **The core** is a single console process with no client, server, network call, or database. The devices are tasks inside the app, and they talk to the processing code through one in-memory channel. Most of this document is about it.
+- **The host** runs that same core behind a web server and connects it to the outside world: a browser page, Postgres, an MQTT broker, and a metrics backend. Every one of those is an adapter that plugs into a hook the core already had.
+
+## System view
+
+Thick arrows are data moving at runtime. Everything outside the "Core pipeline" box is optional: with no settings, the host simulates the pumps in process and stores nothing.
+
+```mermaid
+flowchart LR
+    browser(["Browser<br/>React page"])
+
+    subgraph devicesproc["PumpTelemetry.Devices: separate process"]
+        publisher["MqttDevicePublisher x4<br/>same DeviceSimulator as the core"]
+    end
+
+    broker[["MQTT broker<br/>Mosquitto"]]
+
+    subgraph host["PumpTelemetry.Dashboard: the host, one ASP.NET Core process"]
+        direction TB
+        session["MonitorSession<br/>owns one run, start and stop"]
+        source{{"IReadingSource<br/>SimulatorSource or MqttSource"}}
+
+        subgraph core["Core pipeline (src/PumpTelemetry), unchanged"]
+            direction LR
+            channel[["Channel<br/>bounded, DropOldest"]]
+            consumer["TelemetryPipeline<br/>single consumer"]
+            detector["AlertDetector"]
+            channel ==> consumer ==> detector
+        end
+
+        observer{{"IPipelineObserver<br/>told about each handled message"}}
+        broadcaster["EventBroadcaster<br/>SSE to browsers, pause and delay"]
+        metrics["PipelineMetrics<br/>System.Diagnostics.Metrics"]
+        writer["StorageWriter<br/>own bounded queue, batches, retries"]
+        guard["DemoGuard<br/>undoes pause and stop on a public page"]
+        retention["RetentionJob<br/>deletes old rows hourly"]
+    end
+
+    postgres[("Postgres<br/>readings, alerts")]
+    prometheus[("Prometheus<br/>OTLP receiver")]
+    grafana["Grafana dashboard"]
+
+    publisher ==>|"pumps/{id}/readings, JSON, at least once"| broker
+    broker ==>|"subscribe"| source
+    source -.->|"pumps/{id}/commands: fault requests"| broker
+    broker -.-> publisher
+    session -->|"creates per run"| source
+    source ==>|"TelemetryProducer: TryWrite, stamped on arrival"| channel
+    consumer ==> observer
+    observer ==> metrics
+    observer ==> writer
+    observer ==> broadcaster
+    broadcaster ==>|"Server-Sent Events"| browser
+    browser -->|"POST controls, rate limited in demo mode"| session
+    guard -.->|"checks every second"| session
+    writer ==>|"COPY to staging, insert ON CONFLICT DO NOTHING"| postgres
+    retention -.-> postgres
+    postgres -.->|"recent alerts on page load"| browser
+    metrics ==>|"OTLP over HTTP"| prometheus
+    prometheus --> grafana
+```
+
+What the diagram is meant to show:
+
+- **The core has three hooks and the host uses all of them.** Readings come in through a `TelemetryProducer`, everything that watches goes through `IPipelineObserver`, and alerts leave through `IAlertSink`. The detector, the channel, and the consumer loop did not change when storage, MQTT, or metrics were added.
+- **Nothing slow sits in the consumer's path.** The observers are called in order: metrics, then storage, then the broadcaster. The first two only record or enqueue. The broadcaster is last because it is the one that can hold the consumer, on purpose, when someone presses Pause or moves the delay slider.
+- **Storage repeats the pipeline's own idea.** `StorageWriter` has a bounded queue that drops its oldest row when full, and a separate loop that writes batches. An unreachable database fills that queue and costs stored rows, which are counted. It cannot fill the pipeline's channel or delay an alert.
+- **MQTT is just another producer.** `MqttSource` writes with `TryWrite` and stamps each reading when it arrives, so backpressure, silence detection, and the shutdown order apply to it without special cases. A broker that goes down shows up as silent devices.
+
+### Deployment
+
+- **Locally:** `docker compose up --build` runs six containers: the app, the devices, Mosquitto, Postgres, Prometheus, and Grafana.
+- **Public demo:** one app container and a Postgres service on Railway, with `DEMO_MODE=true` and the pumps simulated in process. `.railway/railway.ts` holds its settings.
+- **One image, two targets:** the `Dockerfile` builds the page, publishes the host with the page in `wwwroot`, and has a second target, `devices`, for the pump process.
+
+The rest of this document describes the core.
+
+## Core components and connections
 
 Thick arrows show data or control moving at runtime. Dotted arrows show configuration, implementation, and test relationships.
 

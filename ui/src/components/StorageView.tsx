@@ -18,6 +18,7 @@ export function StorageView({ storage }: { storage: StorageDto }) {
           </div>
         ))}
       </dl>
+      <p className="muted storage-note">Counted since the host started, across runs.</p>
       {storage.lastError !== null && (
         <p className="storage-error" role="status">
           The last write failed: {storage.lastError}

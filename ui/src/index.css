@@ -488,6 +488,10 @@ button:disabled {
   grid-template-columns: repeat(3, 1fr);
 }
 
+.storage-note {
+  font-size: 12px;
+}
+
 .storage-error {
   margin-top: 6px;
   color: var(--critical);

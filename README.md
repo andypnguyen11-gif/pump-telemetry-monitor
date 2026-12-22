@@ -2,21 +2,65 @@
 
 [![CI](https://github.com/andypnguyen11-gif/pump-telemetry-monitor/actions/workflows/ci.yml/badge.svg)](https://github.com/andypnguyen11-gif/pump-telemetry-monitor/actions/workflows/ci.yml)
 
-A small C# console app that simulates telemetry from four pumps and prints an alert when a reading looks abnormal:
+**Live demo: https://app-production-5811538c.up.railway.app**
+
+A telemetry monitor for four pumps. It raises an alert when a reading looks abnormal:
 
 - pressure above a threshold
 - a sequence number that arrives out of order
 - a device that has been silent for more than 5 seconds
 
-It is one process with no UI, database, or network. The interesting part is the concurrency: several producers, one channel, one consumer, and a clean shutdown.
+![The live page: pumps on the left, the channel and consumer in the middle, detector state and alerts on the right](docs/images/dashboard.png)
+
+It started as a small console app whose interesting part is the concurrency: several producers, one bounded channel, one consumer, and a clean shutdown. That core is still here and still has no database, network, or settings. Around it is a host that turns it into a deployed service, added without changing how the core works.
+
+## What is in here
+
+| Part | What it does |
+|---|---|
+| **Core** (`src/PumpTelemetry`) | The pipeline: simulators, a bounded channel, a single consumer, the alert detector. Runs by itself as a console app |
+| **Host** (`src/PumpTelemetry.Dashboard`) | Runs the same pipeline behind a web server, streams what it does to a browser, and plugs in everything below |
+| **Page** (`ui/`) | A React page that shows the pipeline working, with controls to inject faults, slow or pause the consumer, and stop the run |
+| **Storage** | Readings and alerts in Postgres, written in batches from a queue of its own so the database can never slow an alert |
+| **Metrics** | OpenTelemetry metrics sent to Prometheus, with a Grafana dashboard |
+| **MQTT ingest** (`src/PumpTelemetry.Mqtt`, `src/PumpTelemetry.Devices`) | The pumps as a separate process that publishes through a broker, the way field devices report |
+| **Load test** (`src/PumpTelemetry.LoadTest`) | Drives the real pipeline and measures it. See [docs/performance.md](docs/performance.md) |
+| **CI** | GitHub Actions builds, checks formatting, runs every test, and builds the container images on each pull request |
+
+Some numbers, from one machine ([how they were measured](docs/performance.md)):
+
+- The single consumer handles about **500,000 readings a second** with 0.02% dropped and a 99th percentile wait of **1 ms**
+- Postgres storage keeps up to about **50,000 rows a second** with nothing lost
+- **243 automated tests**: 172 unit tests that never sleep, 12 integration tests against a real Postgres and a real MQTT broker, and 59 for the page
 
 ## Run it
 
-Requires the .NET 10 SDK.
+### Everything, in containers
+
+Needs only Docker.
+
+```bash
+docker compose up --build
+```
+
+| Address | What it is |
+|---|---|
+| http://localhost:8080 | The live page |
+| http://localhost:3001 | A Grafana dashboard: throughput, alerts, drops, channel depth and wait, rows stored |
+| http://localhost:9090 | Prometheus, which receives the metrics over OTLP |
+
+Six containers start: the app, the four pumps as their own process, an MQTT broker (Mosquitto), Postgres, Prometheus, and Grafana. Things to try:
+
+- `docker compose stop devices`: all four pumps raise a silence alert within about six seconds
+- `docker compose stop postgres`: alerts keep flowing and nothing slows down. The page counts the rows it could not store, and storing resumes when the database returns
+- [docs/learning-ui.md](docs/learning-ui.md) describes the page and what to try on it
+
+### Only the core
+
+Needs the .NET 10 SDK.
 
 ```bash
 dotnet run --project src/PumpTelemetry
-dotnet test
 ```
 
 All three alert types appear within about 30 seconds. Press Ctrl+C to stop.
@@ -31,27 +75,33 @@ Stopped. Readings processed: 352, alerts raised: 12, readings dropped: 0, messag
 
 Times are UTC. `pump-1` is healthy; the other three each have one fault switched on in `Program.cs`.
 
-## Run it in a container
-
-The dashboard host runs the same pipeline behind a web page, and it ships as one container image. This needs only Docker.
+### The tests
 
 ```bash
-docker compose up --build
+dotnet test                              # all of them; the integration tests need Docker running
+dotnet test tests/PumpTelemetry.Tests    # only the ones that need no Docker
+cd ui && npm install && npm test         # the page
 ```
 
-| Address | What it is |
+## How the host extends the core
+
+The core exposes three hooks, and everything the host adds goes through one of them. The detector, the channel, and the consumer loop did not change to make room for a database, a broker, or metrics.
+
+| Hook | What plugs into it |
 |---|---|
-| http://localhost:8080 | The live page |
-| http://localhost:3001 | A Grafana dashboard: throughput, alerts, drops, channel depth and wait, rows stored |
-| http://localhost:9090 | Prometheus, which receives the metrics over OTLP |
+| `IPipelineObserver` (told about each handled message) | The browser event stream, the storage writer, the metrics |
+| `TelemetryProducer` (anything that writes readings to the channel) | The simulators, or the MQTT subscriber |
+| `IAlertSink` (where alerts are written) | The console, or a list in tests |
 
-In this setup the pumps are a separate container that publishes readings to an MQTT broker (Mosquitto), and the app subscribes. Stop them (`docker compose stop devices`) and all four pumps raise a silence alert within about six seconds.
+Three rules keep the additions from weakening the design:
 
-This also starts Postgres. The host stores every handled reading and every alert in it, in batches, and the page shows alerts from before it was opened. Stop the database while it runs (`docker compose stop postgres`) and the pipeline carries on: the page counts the rows it could not store.
+- **The pipeline never waits for the outside world.** The storage writer has its own bounded queue and its own loop. A slow or unreachable database costs stored rows, which are counted, but never slows the consumer or holds back an alert.
+- **Writes are safe to repeat.** A reading is keyed on device, time, and sequence number, so a retried batch is stored once. MQTT delivery is at least once, so a duplicate can arrive: the detector reports it as out of order and storage keeps one copy.
+- **Everything is optional.** With no environment variables set, the host simulates the pumps in process and stores nothing. Each of `DATABASE_URL`, `INGEST=mqtt`, `OTEL_EXPORTER_OTLP_METRICS_ENDPOINT`, and `DEMO_MODE=true` switches one thing on.
 
-[docs/learning-ui.md](docs/learning-ui.md) describes the page and what to try on it.
+The public demo runs on Railway as the app container plus Railway's Postgres, with `DEMO_MODE=true`. One session is shared by every visitor, so in that mode the host undoes what a visitor leaves behind (a pause after 30 seconds, a stop after 15) and rate limits the controls. Its configuration is in `.railway/railway.ts`.
 
-## Architecture
+## The core pipeline
 
 ```text
 DeviceSimulator x4 ──┐
@@ -65,7 +115,7 @@ SilenceWatchdog ─────┘    bounded, DropOldest           single consu
 - **`AlertDetector`**: a synchronous class with per-device state in a dictionary. It knows nothing about tasks, channels, or the console.
 - **`IAlertSink`**: where alerts go. The app prints them; tests collect them in a list.
 
-`Architecture.md` has the full component and shutdown diagrams.
+`Architecture.md` has the system view, the full component diagram, and the shutdown order.
 
 ## Concurrency approach
 
@@ -96,10 +146,13 @@ SilenceWatchdog ─────┘    bounded, DropOldest           single consu
 - Silence is checked once per second, so an alert can arrive up to a second after the 5 second mark.
 - Readings can be dropped under sustained overload. They are counted, not recovered.
 - Thresholds and device profiles are set in code.
+- The host runs one pipeline in one process. Two copies of it would each raise their own alerts, so it cannot yet be scaled out behind a load balancer.
+- The MQTT broker in Compose accepts anyone, and the public demo's controls are open to anyone. Both are right for a demo and wrong for production, which would need authentication.
+- Detector state lives in memory. A restart forgets the highest sequence number seen for each device and any silence in progress.
 
 ## Tests
 
-49 tests run in well under a second, and none of them sleeps to wait for a result.
+172 unit tests run in under a second, and none of them sleeps to wait for a result. 12 integration tests run the SQL against a real Postgres and the MQTT code against a real broker, both started by Testcontainers. 59 more cover the page's state logic.
 
 - **Detector:** pressure boundaries, ordering, duplicates, gaps, independent devices, silence, a consumer that falls behind, and alert text that stays the same under a different culture. Silence tests use `FakeTimeProvider` to move the clock, and a small test clock to step the time of day on its own.
 - **Simulator:** the logic lives in `NextReading()`, `NextMessage()`, and `NextDelay()`, which never wait, so tests call them directly: sequence numbers, each fault, delay ranges, and repeatability from a seed.
@@ -109,6 +162,8 @@ SilenceWatchdog ─────┘    bounded, DropOldest           single consu
   - Drain: readings still buffered when the writer completes are all processed.
   - A failing message is counted and the loop continues.
   - An alert that cannot be written does not lose the other alerts from the same message.
+- **Host:** the storage writer's batching, retries, and drops, with a delegate standing in for the database; the metrics, read back through a `MeterListener`; settings; the demo guard at each time boundary; and the real web host started on a free port.
+- **Integration:** round trips, duplicate and overlapping batches, retention, an unreachable database, readings and fault requests through a real broker, and a bad payload being skipped.
 - **Whole app:** cancelling shuts everything down cleanly and returns the totals, and a producer or a consumer that fails stops the app and surfaces the error.
 
 ## Scaling
@@ -122,7 +177,8 @@ To go further, partition by device id: one channel and one detector per partitio
 This project was built with Claude Code, guided by the rules in `CLAUDE.md`.
 
 - **Planning.** The requirements, architecture, and task list were drafted with the assistant before any code was written. A second assistant session reviewed that plan independently, and the two reviews were compared before decisions were made.
-- **Building.** Each task group in `Tasks.md` was built on its own branch and merged through a pull request. Tests were written first and watched failing before the code that makes them pass.
+- **Building.** Each task group in `Tasks.md` was built on its own branch and merged through a pull request once CI passed. Tests were written first or alongside the code.
+- **Measuring.** The load test was written to get real numbers, and its first run exposed a bottleneck in the storage writer that the unit tests had not. The fix began with a failing test.
 - **Reviewing.** A separate assistant session with no knowledge of how the code was written reviewed the finished code. It confirmed the shutdown path and found one real weakness: a device task that failed would go unnoticed until Ctrl+C. That was fixed with a failing test first. A later review pass found two more: one alert that could not be written lost the other alerts from the same message, and silence was measured with the time of day, which can jump. Both were fixed the same way.
 - **What was rejected or changed along the way:**
   - A first draft of the context file assumed a production system with a database, a message broker, authentication, and layered services. It was thrown away and rewritten for a single-process app.
