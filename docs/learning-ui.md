@@ -40,6 +40,7 @@ Data moves left to right.
 | Detector state | What the detector knows about each device: highest sequence number seen, how long it has been quiet, and whether a silence alert is out. |
 | Alerts | The newest alerts first, the same text the console prints. A pressure alert at or above 130 psi is drawn in red. |
 | Totals | Readings processed, alerts raised, readings dropped, messages failed. |
+| Storage | Shown when the host has a database: readings stored, alerts stored, and rows it could not store. Faded alerts in the list were read back from the database. |
 | Shutdown order | The four steps of stopping, lit as they happen, with Stop, Pause, and Start. |
 
 Every box has a "?" button. It opens a short note on what the component does, why it is built that way, something to try, and which source file to read.
@@ -57,6 +58,8 @@ Every box has a "?" button. It opens a short note on what the component does, wh
 | Put the delay back to 0 | The channel drains and the pump cards catch up. |
 | Press **Pause** | The consumer handles at most one more message and stops. The channel fills to 50, the dropped count climbs, and no new alerts appear. Nothing is printed in the host's terminal either. |
 | Press **Resume** | The consumer carries on with the newest 50 messages. After a pause longer than 5 seconds, expect `DeviceSilent` alerts for pumps whose readings were dropped. |
+| Trigger a spike, then reload the page (needs the database) | The alert is still listed, faded: it came back from Postgres. |
+| Run `docker compose stop postgres` | Alerts keep arriving and nothing slows down. "Rows not stored" climbs. Start it again and storing resumes. |
 | Press **Stop** | The four shutdown steps light up in order and the final totals stay on screen. Stopping also resets the delay to 0 and resumes a paused consumer, so the drain is quick. |
 | Press **Start** | A fresh run with cleared alerts and totals. |
 | Stop the host with Ctrl+C, then start it again | A "Not connected" banner appears, then the page recovers without a reload. |

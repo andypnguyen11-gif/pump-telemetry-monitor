@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { AlertDto, DashboardEvent, MessageHandled, ServerState, StatsDto } from './events'
+import type { AlertDto, DashboardEvent, MessageHandled, ServerState, StatsDto, StorageDto } from './events'
 import {
   ALERT_HISTORY,
   PRESSURE_HISTORY,
@@ -43,6 +43,11 @@ function reading(overrides: Partial<MessageHandled> & { pressure?: number; seque
 }
 
 const loaded: ScreenState = reduce(initialState, { type: 'server-state', state: serverState })
+
+/** A screen that has just connected to a running host. */
+function connected(): ScreenState {
+  return reduce(initialState, { type: 'server-state', state: serverState })
+}
 
 function deepFreeze<T>(value: T): T {
   if (value !== null && typeof value === 'object') {
@@ -290,6 +295,63 @@ describe('reduce', () => {
     for (const action of actions) {
       expect(() => reduce(frozen, deepFreeze(action))).not.toThrow()
     }
+  })
+})
+
+describe('alert history and storage', () => {
+  const storage: StorageDto = {
+    enabled: true,
+    readingsWritten: 12,
+    alertsWritten: 1,
+    rowsDropped: 0,
+    failedWrites: 0,
+    lastError: null,
+  }
+
+  it('adds stored alerts below the live ones and marks them as earlier', () => {
+    const live = reduce(connected(), reading({ alerts: [alert('live')] }))
+
+    const state = reduce(live, { type: 'alert-history', alerts: [alert('stored')] })
+
+    expect(state.alerts.map((a) => [a.detail, a.earlier])).toEqual([
+      ['live', undefined],
+      ['stored', true],
+    ])
+  })
+
+  it('skips a stored alert that is already on screen, whatever precision its time was written with', () => {
+    const liveAlert: AlertDto = { ...alert('same'), timestamp: '2026-01-01T00:00:00.1234567+00:00' }
+    const storedAlert: AlertDto = { ...alert('same'), timestamp: '2026-01-01T00:00:00.123456+00:00' }
+    const live = reduce(connected(), reading({ alerts: [liveAlert] }))
+
+    const state = reduce(live, { type: 'alert-history', alerts: [storedAlert] })
+
+    expect(state.alerts).toHaveLength(1)
+    expect(state.alerts[0].earlier).toBeUndefined()
+  })
+
+  it('reads the pressure of a stored pressure alert from its text, so a severe one is still drawn in red', () => {
+    const stored: AlertDto = { ...alert('pressure 130.0 psi is above 100.0') }
+
+    const state = reduce(connected(), { type: 'alert-history', alerts: [stored] })
+
+    expect(state.alerts[0].pressure).toBe(130)
+    expect(isSeverePressure(state.alerts[0])).toBe(true)
+  })
+
+  it('keeps what is known about storage when a new run resets the rest of the screen', () => {
+    const withStorage = reduce(connected(), { type: 'storage', storage })
+
+    const state = reduce(withStorage, {
+      type: 'run-started',
+      devices: ['pump-1'],
+      pressureThreshold: 100,
+      silenceTimeoutSeconds: 5,
+      capacity: 50,
+      consumerDelayMs: 0,
+    })
+
+    expect(state.storage).toEqual(storage)
   })
 })
 

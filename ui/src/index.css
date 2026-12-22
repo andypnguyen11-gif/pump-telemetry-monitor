@@ -243,6 +243,10 @@ button:disabled {
   gap: 10px;
 }
 
+.bottom-with-storage {
+  grid-template-columns: 1fr 0.8fr 1.2fr;
+}
+
 .flow {
   position: relative;
   align-self: center;
@@ -447,6 +451,10 @@ button:disabled {
   background: color-mix(in srgb, var(--critical) 18%, transparent);
 }
 
+.alert-feed li.alert-earlier {
+  opacity: 0.6;
+}
+
 .alert-device {
   font-weight: 600;
 }
@@ -460,6 +468,16 @@ button:disabled {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
   gap: 8px;
+}
+
+.stats-three {
+  grid-template-columns: repeat(3, 1fr);
+}
+
+.storage-error {
+  margin-top: 6px;
+  color: var(--critical);
+  font-size: 12px;
 }
 
 .stat dt {

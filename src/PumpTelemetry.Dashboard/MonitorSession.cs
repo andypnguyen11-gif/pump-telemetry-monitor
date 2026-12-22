@@ -1,4 +1,5 @@
 using PumpTelemetry.Alerts;
+using PumpTelemetry.Pipeline;
 using PumpTelemetry.Simulation;
 
 namespace PumpTelemetry.Dashboard;
@@ -26,7 +27,8 @@ public sealed record SessionState(
 public sealed class MonitorSession(
     EventBroadcaster broadcaster,
     TimeProvider timeProvider,
-    IReadOnlyList<DeviceProfile>? devices = null)
+    IReadOnlyList<DeviceProfile>? devices = null,
+    IReadOnlyList<IPipelineObserver>? observers = null)
 {
     // Small on purpose: with a slowed consumer the channel fills, and starts dropping, within seconds.
     public const int ChannelCapacity = 50;
@@ -35,6 +37,11 @@ public sealed class MonitorSession(
 
     private readonly IReadOnlyList<DeviceProfile> _devices = devices ?? Program.DefaultDevices;
     private readonly AlertOptions _options = new();
+
+    // The broadcaster goes last because it is the one that can hold the consumer. By then every other
+    // observer has already been told about the message the consumer is held on.
+    private readonly IPipelineObserver _observer =
+        observers is { Count: > 0 } ? new CompositeObserver([.. observers, broadcaster]) : broadcaster;
 
     // Web requests arrive on several threads, so starting, stopping, and looking up the current run
     // happen under this lock. The pipeline inside the run still needs none.
@@ -186,7 +193,7 @@ public sealed class MonitorSession(
                 new ConsoleAlertSink(),
                 timeProvider,
                 run.Shutdown,
-                broadcaster,
+                _observer,
                 ChannelCapacity);
             stats = StatsDto.From(totals);
         }

@@ -7,6 +7,7 @@ import type {
   ServerState,
   ShutdownStep,
   StatsDto,
+  StorageDto,
 } from './events'
 
 export const PRESSURE_HISTORY = 30
@@ -17,6 +18,8 @@ export const SEVERE_PRESSURE = 130
 /** An alert as the screen keeps it. A pressure alert also carries the pressure of the reading that raised it. */
 export interface ScreenAlert extends AlertDto {
   pressure?: number
+  /** True for an alert read back from the database: it was raised before this page connected. */
+  earlier?: true
 }
 
 export interface PumpState {
@@ -47,9 +50,16 @@ export interface ScreenState {
   stats: StatsDto
   shutdownSteps: ShutdownStep[]
   failure?: string
+  /** What the host last said about its database. Undefined until the first answer. */
+  storage?: StorageDto
 }
 
-export type Action = { type: 'server-state'; state: ServerState } | { type: 'disconnected' } | DashboardEvent
+export type Action =
+  | { type: 'server-state'; state: ServerState }
+  | { type: 'disconnected' }
+  | { type: 'alert-history'; alerts: AlertDto[] }
+  | { type: 'storage'; storage: StorageDto }
+  | DashboardEvent
 
 const zeroStats: StatsDto = { readingsProcessed: 0, alertsRaised: 0, readingsDropped: 0, messagesFailed: 0 }
 
@@ -92,6 +102,11 @@ function freshScreen(connected: boolean, running: boolean, settings: Settings): 
   }
 }
 
+/** The database outlives a run, so what is known about it carries over when the rest of the screen is reset. */
+function keepStorage(state: ScreenState): Pick<ScreenState, 'storage'> | object {
+  return state.storage === undefined ? {} : { storage: state.storage }
+}
+
 function withReading(pumps: PumpState[], reading: ReadingDto): PumpState[] {
   const known = pumps.some((pump) => pump.deviceId === reading.deviceId)
   const all = known ? pumps : [...pumps, { deviceId: reading.deviceId, pressures: [] }]
@@ -132,6 +147,38 @@ function withPressure(alert: AlertDto, reading: ReadingDto | null): ScreenAlert 
   return alert.type === 'pressureHigh' && reading !== null ? { ...alert, pressure: reading.pressure } : alert
 }
 
+/** The pressure a pressure alert's text reports, such as 130 in "pressure 130.0 psi is above 100.0". */
+function pressureIn(detail: string): number | undefined {
+  const match = /^pressure (\d+(?:\.\d+)?) psi/.exec(detail)
+  return match === null ? undefined : Number(match[1])
+}
+
+function sameAlert(a: AlertDto, b: AlertDto): boolean {
+  // The database keeps a time to the microsecond and the live event carries a little more, so the two
+  // spellings of one moment differ. Compared as dates they agree.
+  return (
+    a.type === b.type &&
+    a.deviceId === b.deviceId &&
+    a.detail === b.detail &&
+    Date.parse(a.timestamp) === Date.parse(b.timestamp)
+  )
+}
+
+/**
+ * Adds stored alerts below the live ones. A stored alert that is already on screen is skipped, because
+ * an alert raised while the page was connecting arrives both ways.
+ */
+function withHistory(state: ScreenState, history: AlertDto[]): ScreenState {
+  const earlier: ScreenAlert[] = history
+    .filter((stored) => !state.alerts.some((live) => sameAlert(live, stored)))
+    .map((stored) => {
+      const pressure = stored.type === 'pressureHigh' ? pressureIn(stored.detail) : undefined
+      return pressure === undefined ? { ...stored, earlier: true } : { ...stored, earlier: true, pressure }
+    })
+
+  return { ...state, alerts: [...state.alerts, ...earlier].slice(0, ALERT_HISTORY) }
+}
+
 /** Whether an alert is a pressure alert at or above SEVERE_PRESSURE. Alerts of other types carry no pressure. */
 export function isSeverePressure(alert: ScreenAlert): boolean {
   return alert.pressure !== undefined && alert.pressure >= SEVERE_PRESSURE
@@ -149,11 +196,19 @@ export function isChannelFull(depth: number, capacity: number): boolean {
 export function reduce(state: ScreenState, action: Action): ScreenState {
   switch (action.type) {
     case 'server-state':
-      return { ...freshScreen(true, action.state.running, action.state), consumerPaused: action.state.consumerPaused }
+      return {
+        ...freshScreen(true, action.state.running, action.state),
+        consumerPaused: action.state.consumerPaused,
+        ...keepStorage(state),
+      }
     case 'disconnected':
       return { ...state, connected: false }
+    case 'alert-history':
+      return withHistory(state, action.alerts)
+    case 'storage':
+      return { ...state, storage: action.storage }
     case 'run-started':
-      return freshScreen(state.connected, true, action)
+      return { ...freshScreen(state.connected, true, action), ...keepStorage(state) }
     case 'message-handled':
       return handled(state, action)
     case 'reading-dropped':

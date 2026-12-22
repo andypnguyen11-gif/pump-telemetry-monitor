@@ -39,6 +39,8 @@ The dashboard host runs the same pipeline behind a web page, and it ships as one
 docker compose up --build   # then open http://localhost:8080
 ```
 
+This also starts Postgres. The host stores every handled reading and every alert in it, in batches, and the page shows alerts from before it was opened. Stop the database while it runs (`docker compose stop postgres`) and the pipeline carries on: the page counts the rows it could not store.
+
 [docs/learning-ui.md](docs/learning-ui.md) describes the page and what to try on it.
 
 ## Architecture

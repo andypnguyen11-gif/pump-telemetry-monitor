@@ -1,7 +1,8 @@
-import type { DashboardEvent, ServerState } from './events'
+import type { AlertDto, DashboardEvent, ServerState, StorageDto } from './events'
 import type { Action } from './state'
 
 const RETRY_MS = 2000
+const STORAGE_POLL_MS = 3000
 const UNREACHABLE = 'The dashboard host is not reachable'
 
 /**
@@ -21,6 +22,12 @@ export function connect(dispatch: (action: Action) => void): () => void {
         const response = await fetch('/api/state')
         if (response.ok && !closed) {
           dispatch({ type: 'server-state', state: (await response.json()) as ServerState })
+        }
+
+        // Alerts from before this page connected. With no database the host answers with an empty list.
+        const history = await fetch('/api/alerts/recent?limit=50')
+        if (history.ok && !closed) {
+          dispatch({ type: 'alert-history', alerts: (await history.json()) as AlertDto[] })
         }
       } catch {
         // The stream's own error handler reports a host that has gone away.
@@ -47,6 +54,27 @@ export function connect(dispatch: (action: Action) => void): () => void {
     clearTimeout(retry)
     source?.close()
   }
+}
+
+/**
+ * Asks the host about its database every few seconds. Storage is not part of the event stream because
+ * it runs beside the pipeline, not in it. Returns a function that stops asking.
+ */
+export function watchStorage(dispatch: (action: Action) => void): () => void {
+  const ask = async () => {
+    try {
+      const response = await fetch('/api/storage')
+      if (response.ok) {
+        dispatch({ type: 'storage', storage: (await response.json()) as StorageDto })
+      }
+    } catch {
+      // The event stream's error handler reports a host that has gone away.
+    }
+  }
+
+  void ask()
+  const timer = setInterval(() => void ask(), STORAGE_POLL_MS)
+  return () => clearInterval(timer)
 }
 
 /** Sends a control request. Resolves to null when it worked, or to a short reason when it did not. */

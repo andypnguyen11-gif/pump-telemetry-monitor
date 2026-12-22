@@ -25,6 +25,8 @@ It has two layers, and they follow different rules:
 - Console app with a plain `Main`: no Generic Host, no dependency injection container
 - `System.Threading.Channels`, `Task`, `CancellationTokenSource`, `PeriodicTimer`, `TimeProvider` (all built in)
 - xUnit with its built-in `Assert`
+- In the host only: Npgsql for Postgres
+- In the integration tests only: Testcontainers, which starts a real Postgres in Docker
 - `Microsoft.Extensions.TimeProvider.Testing` (`FakeTimeProvider`) in the test project only
 
 ## Commands
@@ -33,7 +35,8 @@ It has two layers, and they follow different rules:
 |------|---------|
 | Build | `dotnet build` |
 | Run the app | `dotnet run --project src/PumpTelemetry` |
-| Run all tests | `dotnet test` |
+| Run all tests (the integration tests need Docker running) | `dotnet test` |
+| Run only the tests that need no Docker | `dotnet test tests/PumpTelemetry.Tests` |
 | Run one test class | `dotnet test --filter "FullyQualifiedName~AlertDetectorTests"` |
 | Format | `dotnet format` |
 | Run the dashboard host | `dotnet run --project src/PumpTelemetry.Dashboard` |
@@ -59,6 +62,13 @@ Data flows one way: device simulators and the silence watchdog write to one chan
 - **Settings live in code.** Thresholds and timeouts are defaults on `AlertOptions`. Do not add config files or command line parsing to the core. The host reads its own settings (such as `PORT`) from environment variables, in one place: `HostSettings`.
 - **Interfaces need a reason.** `IAlertSink` exists so tests can collect alerts. Do not add an interface that has only one implementation and no test that needs it.
 
+## Host rules
+
+- **The pipeline never waits for the outside world.** An adapter that does I/O takes its work through its own bounded queue and does the I/O on its own loop, the way `StorageWriter` does. A slow or unreachable database may cost stored rows, which are counted, but never slows the consumer or holds back an alert.
+- **Writes are safe to repeat.** A stored reading is keyed on device, time, and sequence number, and inserts skip rows that exist, so a batch can be retried.
+- **The host runs without its extras.** With no `DATABASE_URL` nothing is stored and everything else works.
+- **Stored data has a lifetime.** `RetentionJob` deletes rows older than `RETENTION_HOURS` (default 24).
+
 ## Alert behavior
 
 - **Pressure:** every reading above the threshold alerts. A reading exactly at the threshold does not. There is no cooldown.
@@ -75,6 +85,7 @@ Every change ships with tests. A change without tests is not done.
 - Test the simulator's behavior through `NextReading()`, `NextMessage()`, and `NextDelay()`, which never wait. Its loop has one test: it stops cleanly on cancellation. The watchdog has the same single test.
 - Pipeline tests complete the writer and await the consumer task with a timeout.
 - Each test has one exact expected result. Range checks are only for values that are random by design, such as a simulated pressure, or read from the real clock, such as the timestamp on a tick in the watchdog's loop test.
+- SQL is tested against a real Postgres in `tests/PumpTelemetry.IntegrationTests`, never against a fake. Those tests wait for tasks to finish, with a timeout, and never sleep. Logic that needs no database, such as batching and retries, is tested in `tests/PumpTelemetry.Tests` with a delegate standing in for the database.
 - Bug fixes start with a failing test that reproduces the bug.
 - Do not delete, skip, or weaken a test to make a change pass without explicit approval.
 - Run `dotnet build` and `dotnet test` before calling a task complete, and report the actual results.

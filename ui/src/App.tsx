@@ -1,5 +1,5 @@
 import { useEffect, useReducer, useState } from 'react'
-import { connect } from './api'
+import { connect, watchStorage } from './api'
 import { AlertFeed } from './components/AlertFeed'
 import { ChannelView } from './components/ChannelView'
 import { ConsumerView } from './components/ConsumerView'
@@ -9,6 +9,7 @@ import { Panel } from './components/Panel'
 import { PumpCard } from './components/PumpCard'
 import { ShutdownTimeline } from './components/ShutdownTimeline'
 import { StatsBar } from './components/StatsBar'
+import { StorageView } from './components/StorageView'
 import type { ComponentKey } from './explanations'
 import { initialState, reduce } from './state'
 
@@ -26,6 +27,9 @@ export default function App() {
   const [explaining, setExplaining] = useState<ComponentKey | null>(null)
 
   useEffect(() => connect(dispatch), [])
+  useEffect(() => watchStorage(dispatch), [])
+
+  const storage = state.storage?.enabled ? state.storage : undefined
 
   return (
     <div className={explaining === null ? 'page' : 'page explaining'}>
@@ -81,10 +85,15 @@ export default function App() {
         </div>
       </main>
 
-      <div className="bottom">
+      <div className={storage === undefined ? 'bottom' : 'bottom bottom-with-storage'}>
         <Panel title="Totals" explainKey="stats" onExplain={setExplaining}>
           <StatsBar stats={state.stats} />
         </Panel>
+        {storage !== undefined && (
+          <Panel title="Storage" explainKey="storage" onExplain={setExplaining}>
+            <StorageView storage={storage} />
+          </Panel>
+        )}
         <Panel title="Shutdown order" explainKey="shutdown" onExplain={setExplaining}>
           <ShutdownTimeline
             running={state.running}

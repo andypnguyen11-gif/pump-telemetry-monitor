@@ -1,4 +1,7 @@
 using System.Text.Json;
+using Npgsql;
+using PumpTelemetry.Dashboard.Storage;
+using PumpTelemetry.Pipeline;
 using PumpTelemetry.Simulation;
 
 namespace PumpTelemetry.Dashboard;
@@ -52,9 +55,11 @@ public static class DashboardHost
 
         builder.Services.AddSingleton(TimeProvider.System);
         builder.Services.AddSingleton<EventBroadcaster>();
+        var storage = AddStorage(builder.Services, settings);
         builder.Services.AddSingleton(services => new MonitorSession(
             services.GetRequiredService<EventBroadcaster>(),
-            services.GetRequiredService<TimeProvider>()));
+            services.GetRequiredService<TimeProvider>(),
+            observers: storage.Writer is null ? [] : [storage.Writer]));
         builder.Services.ConfigureHttpJsonOptions(options =>
         {
             foreach (var converter in DashboardJson.Options.Converters)
@@ -81,6 +86,27 @@ public static class DashboardHost
         return app;
     }
 
+    // With no database configured the host runs exactly as before and stores nothing.
+    private static StorageFeature AddStorage(IServiceCollection services, HostSettings settings)
+    {
+        if (settings.DatabaseUrl is null)
+        {
+            var disabled = new StorageFeature(null, null);
+            services.AddSingleton(disabled);
+            return disabled;
+        }
+
+        var dataSource = NpgsqlDataSource.Create(PostgresConnection.ToConnectionString(settings.DatabaseUrl));
+        var store = new TelemetryStore(dataSource);
+        var feature = new StorageFeature(store, new StorageWriter(store.WriteAsync, TimeProvider.System));
+
+        services.AddSingleton(dataSource);
+        services.AddSingleton(feature);
+        services.AddHostedService(_ => new StorageService(feature.Writer!));
+        services.AddHostedService(_ => new RetentionJob(store, settings.Retention, TimeProvider.System));
+        return feature;
+    }
+
     private static void MapEndpoints(WebApplication app)
     {
         // For a container platform's health check: the web server answers and says whether a run is active.
@@ -89,6 +115,29 @@ public static class DashboardHost
         app.MapGet("/api/events", StreamEventsAsync);
 
         app.MapGet("/api/state", (MonitorSession session) => session.GetState());
+
+        app.MapGet("/api/storage", (StorageFeature storage) => StorageDto.From(storage.Writer?.Stats));
+
+        // Alerts from before this page was opened, and from before the host last restarted.
+        app.MapGet("/api/alerts/recent", async (int? limit, StorageFeature storage, CancellationToken cancellationToken) =>
+        {
+            if (storage.Store is null)
+            {
+                return Results.Json(Array.Empty<AlertDto>(), DashboardJson.Options);
+            }
+
+            try
+            {
+                var alerts = await storage.Store.RecentAlertsAsync(Math.Clamp(limit ?? 50, 1, 200), cancellationToken);
+                return Results.Json(
+                    alerts.Select(a => new AlertDto(a.Type, a.DeviceId, a.Timestamp, a.Detail)),
+                    DashboardJson.Options);
+            }
+            catch (Exception ex) when (ex is NpgsqlException or TimeoutException)
+            {
+                return Reason(StatusCodes.Status503ServiceUnavailable, "The database is not reachable.");
+            }
+        });
 
         app.MapPost("/api/devices/{id}/faults/{kind}", (string id, string kind, MonitorSession session) =>
         {

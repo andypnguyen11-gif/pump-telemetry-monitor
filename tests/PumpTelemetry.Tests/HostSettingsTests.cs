@@ -33,4 +33,34 @@ public class HostSettingsTests
 
         Assert.Equal($"PORT must be a number from 1 to 65535, but was '{port}'.", error.Message);
     }
+
+    [Fact]
+    public void With_nothing_set_nothing_is_stored_and_retention_is_a_day()
+    {
+        var settings = HostSettings.From(Environment());
+
+        Assert.Null(settings.DatabaseUrl);
+        Assert.Equal(TimeSpan.FromHours(24), settings.Retention);
+    }
+
+    [Fact]
+    public void The_database_and_the_retention_period_come_from_the_environment()
+    {
+        var settings = HostSettings.From(Environment(
+            ("DATABASE_URL", "postgresql://pump:pw@db:5432/telemetry"),
+            ("RETENTION_HOURS", "6")));
+
+        Assert.Equal("postgresql://pump:pw@db:5432/telemetry", settings.DatabaseUrl);
+        Assert.Equal(TimeSpan.FromHours(6), settings.Retention);
+    }
+
+    [Theory]
+    [InlineData("0")]
+    [InlineData("soon")]
+    public void A_retention_period_that_is_not_a_positive_number_is_refused(string hours)
+    {
+        var error = Assert.Throws<InvalidOperationException>(() => HostSettings.From(Environment(("RETENTION_HOURS", hours))));
+
+        Assert.Equal($"RETENTION_HOURS must be a whole number of 1 or more, but was '{hours}'.", error.Message);
+    }
 }

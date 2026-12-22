@@ -16,7 +16,8 @@ FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS app
 WORKDIR /app
 COPY --from=build /out/app ./
 COPY --from=ui /ui/dist ./wwwroot
-ENV PORT=8080
+# The host listens where PORT says, so the base image's own port setting is cleared to avoid a warning.
+ENV PORT=8080 ASPNETCORE_HTTP_PORTS=
 EXPOSE 8080
 USER $APP_UID
 ENTRYPOINT ["dotnet", "PumpTelemetry.Dashboard.dll"]

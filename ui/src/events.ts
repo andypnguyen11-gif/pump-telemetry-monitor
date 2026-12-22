@@ -109,3 +109,13 @@ export interface ServerState {
   consumerDelayMs: number
   consumerPaused: boolean
 }
+
+/** The answer from GET /api/storage. Enabled is false when the host runs without a database. */
+export interface StorageDto {
+  enabled: boolean
+  readingsWritten: number
+  alertsWritten: number
+  rowsDropped: number
+  failedWrites: number
+  lastError: string | null
+}

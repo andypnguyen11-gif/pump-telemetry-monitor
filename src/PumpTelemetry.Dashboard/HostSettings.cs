@@ -11,6 +11,12 @@ public sealed record HostSettings
     /// <summary>Where the web server listens. A container is given PORT and must accept traffic from outside itself.</summary>
     public string Url { get; init; } = LocalUrl;
 
+    /// <summary>The Postgres database to store readings and alerts in. Null means nothing is stored.</summary>
+    public string? DatabaseUrl { get; init; }
+
+    /// <summary>Stored readings and alerts older than this are deleted.</summary>
+    public TimeSpan Retention { get; init; } = TimeSpan.FromHours(24);
+
     /// <summary>Reads the settings through <paramref name="get"/>, which returns null for a name that is not set.</summary>
     public static HostSettings From(Func<string, string?> get)
     {
@@ -24,6 +30,21 @@ public sealed record HostSettings
             }
 
             settings = settings with { Url = $"http://0.0.0.0:{number}" };
+        }
+
+        if (get("DATABASE_URL") is { Length: > 0 } databaseUrl)
+        {
+            settings = settings with { DatabaseUrl = databaseUrl };
+        }
+
+        if (get("RETENTION_HOURS") is { Length: > 0 } hours)
+        {
+            if (!int.TryParse(hours, out var number) || number < 1)
+            {
+                throw new InvalidOperationException($"RETENTION_HOURS must be a whole number of 1 or more, but was '{hours}'.");
+            }
+
+            settings = settings with { Retention = TimeSpan.FromHours(number) };
         }
 
         return settings;
