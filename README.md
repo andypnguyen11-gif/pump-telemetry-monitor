@@ -1,5 +1,7 @@
 # Pump Telemetry Monitor
 
+[![CI](https://github.com/andypnguyen11-gif/pump-telemetry-monitor/actions/workflows/ci.yml/badge.svg)](https://github.com/andypnguyen11-gif/pump-telemetry-monitor/actions/workflows/ci.yml)
+
 A small C# console app that simulates telemetry from four pumps and prints an alert when a reading looks abnormal:
 
 - pressure above a threshold
