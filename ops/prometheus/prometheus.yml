@@ -1,0 +1,8 @@
+# Prometheus scrapes nothing here. The app pushes its metrics to Prometheus's OTLP receiver,
+# which the Compose file switches on with a command line flag.
+global:
+  evaluation_interval: 15s
+
+otlp:
+  promote_resource_attributes:
+    - service.name

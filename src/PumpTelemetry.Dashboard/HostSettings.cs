@@ -17,6 +17,11 @@ public sealed record HostSettings
     /// <summary>Stored readings and alerts older than this are deleted.</summary>
     public TimeSpan Retention { get; init; } = TimeSpan.FromHours(24);
 
+    /// <summary>
+    /// Where to send metrics, as an OTLP over HTTP address. Null means the metrics are recorded but sent nowhere.
+    /// </summary>
+    public Uri? MetricsEndpoint { get; init; }
+
     /// <summary>Reads the settings through <paramref name="get"/>, which returns null for a name that is not set.</summary>
     public static HostSettings From(Func<string, string?> get)
     {
@@ -35,6 +40,16 @@ public sealed record HostSettings
         if (get("DATABASE_URL") is { Length: > 0 } databaseUrl)
         {
             settings = settings with { DatabaseUrl = databaseUrl };
+        }
+
+        if (get("OTEL_EXPORTER_OTLP_METRICS_ENDPOINT") is { Length: > 0 } endpoint)
+        {
+            if (!Uri.TryCreate(endpoint, UriKind.Absolute, out var uri))
+            {
+                throw new InvalidOperationException($"OTEL_EXPORTER_OTLP_METRICS_ENDPOINT must be a full address, but was '{endpoint}'.");
+            }
+
+            settings = settings with { MetricsEndpoint = uri };
         }
 
         if (get("RETENTION_HOURS") is { Length: > 0 } hours)

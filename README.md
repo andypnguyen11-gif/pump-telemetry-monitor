@@ -36,8 +36,14 @@ Times are UTC. `pump-1` is healthy; the other three each have one fault switched
 The dashboard host runs the same pipeline behind a web page, and it ships as one container image. This needs only Docker.
 
 ```bash
-docker compose up --build   # then open http://localhost:8080
+docker compose up --build
 ```
+
+| Address | What it is |
+|---|---|
+| http://localhost:8080 | The live page |
+| http://localhost:3001 | A Grafana dashboard: throughput, alerts, drops, channel depth and wait, rows stored |
+| http://localhost:9090 | Prometheus, which receives the metrics over OTLP |
 
 This also starts Postgres. The host stores every handled reading and every alert in it, in batches, and the page shows alerts from before it was opened. Stop the database while it runs (`docker compose stop postgres`) and the pipeline carries on: the page counts the rows it could not store.
 
