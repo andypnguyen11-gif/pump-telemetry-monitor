@@ -31,6 +31,16 @@ Stopped. Readings processed: 352, alerts raised: 12, readings dropped: 0, messag
 
 Times are UTC. `pump-1` is healthy; the other three each have one fault switched on in `Program.cs`.
 
+## Run it in a container
+
+The dashboard host runs the same pipeline behind a web page, and it ships as one container image. This needs only Docker.
+
+```bash
+docker compose up --build   # then open http://localhost:8080
+```
+
+[docs/learning-ui.md](docs/learning-ui.md) describes the page and what to try on it.
+
 ## Architecture
 
 ```text
