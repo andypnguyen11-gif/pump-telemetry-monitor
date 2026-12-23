@@ -36,7 +36,7 @@ Some numbers, from one machine ([how they were measured](docs/performance.md)):
 
 - The single consumer handles about **500,000 readings a second** with 0.1% dropped and a 99th percentile wait of **1 ms**
 - Postgres storage keeps up to about **50,000 rows a second** with nothing lost
-- **500 automated tests**: 312 unit tests that never sleep, 17 integration tests against a real Postgres and a real MQTT broker, and 171 for the page. Ten more drive the real page in a browser
+- **508 automated tests**: 312 unit tests that never sleep, 17 integration tests against a real Postgres and a real MQTT broker, and 179 for the page. Ten more drive the real page in a browser
 
 ## Run it
 
@@ -178,7 +178,7 @@ A real fault of this kind takes hours to weeks. Here each one is squeezed into u
 
 ## Tests
 
-312 unit tests run in about a second, and none of them sleeps to wait for a result. 17 integration tests run the SQL against a real Postgres and the MQTT code against a real broker, both started by Testcontainers. 171 more cover the page's state logic, what the status bar says, the rules that turn a reading into what the 3D view draws, and the arithmetic behind the trend charts. Ten browser tests (Playwright) drive the real page against a running host, including the public demo.
+312 unit tests run in about a second, and none of them sleeps to wait for a result. 17 integration tests run the SQL against a real Postgres and the MQTT code against a real broker, both started by Testcontainers. 179 more cover the page's state logic, what the status bar says, the rules that turn a reading into what the 3D view draws, and the arithmetic behind the trend charts. Ten browser tests (Playwright) drive the real page against a running host, including the public demo.
 
 - **Detector:** pressure boundaries, ordering, duplicates, gaps, independent devices, silence, a consumer that falls behind, and alert text that stays the same under a different culture. Each limit alert at its boundary, its clear margin, and its escalation. The trend warning's exact projection, and the cases that must not raise one: a steady value, a single spike, and a pump restarting.
 - **Machine faults end to end:** each fault runs from a seeded simulator through the detector and must raise one exact sequence of alerts, and a healthy pump must raise none in 5,000 readings. Silence tests use `FakeTimeProvider` to move the clock, and a small test clock to step the time of day on its own.

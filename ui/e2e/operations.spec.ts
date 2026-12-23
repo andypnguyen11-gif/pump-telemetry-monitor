@@ -75,7 +75,7 @@ test('choosing a longer time span redraws the charts with bigger points', async 
   await expect(page.locator('.trend:has(.series-line)').first()).toBeVisible({ timeout: 30_000 })
 })
 
-test('pointing at a chart reads out the value and its time', async ({ page }) => {
+test('pointing at a chart reads out the value and its time, and opens a tooltip', async ({ page }) => {
   await page.goto('/#operations')
   const chart = page.locator('.trend').first()
   await expect(chart.locator('.series-line').first()).toBeVisible({ timeout: 30_000 })
@@ -85,6 +85,15 @@ test('pointing at a chart reads out the value and its time', async ({ page }) =>
 
   await expect(chart.locator('.trend-readout')).toContainText(/at \d\d:\d\d:\d\d/)
   await expect(chart.locator('.hover-dot')).toBeVisible()
+
+  // The first chart is a pressure chart, and the tooltip says where the value stands against its limit.
+  const tooltip = chart.locator('.trend-tooltip')
+  await expect(tooltip).toContainText(/\d\d:\d\d:\d\d/)
+  await expect(tooltip).toContainText('psi')
+  await expect(tooltip).toContainText(/(\d+% below|past) critical \d+/)
+
+  await page.mouse.move(0, 0)
+  await expect(tooltip).toBeHidden()
 })
 
 test('a bearing fault is warned of, alerted on, marked on the chart, and counted in the scorecard', async ({ page, request }) => {
