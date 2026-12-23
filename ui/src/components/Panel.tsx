@@ -6,13 +6,15 @@ interface Props {
   explainKey: ComponentKey
   onExplain: (key: ComponentKey) => void
   className?: string
+  /** Set on a panel that something else on the page scrolls to. */
+  id?: string
   children: ReactNode
 }
 
 /** A titled box with a "?" button that opens the explanation for the component it shows. */
-export function Panel({ title, explainKey, onExplain, className, children }: Props) {
+export function Panel({ title, explainKey, onExplain, className, id, children }: Props) {
   return (
-    <section className={`panel ${className ?? ''}`}>
+    <section id={id} className={`panel ${className ?? ''}`}>
       <header className="panel-header">
         <h2>{title}</h2>
         <button type="button" className="explain-button" onClick={() => onExplain(explainKey)}>

@@ -36,3 +36,17 @@ export function headrooms(reading: ReadingDto, limits: Limits): Headroom[] {
 export function tightest(all: Headroom[]): Headroom | undefined {
   return all.reduce<Headroom | undefined>((best, next) => (best === undefined || next.percent < best.percent ? next : best), undefined)
 }
+
+/** A measurement is drawn as close to its limit from here down, in percent. */
+export const CLOSE_PERCENT = 15
+
+export type HeadroomLevel = 'ok' | 'close' | 'past'
+
+/** How a headroom is drawn: past at or beyond the limit, close under CLOSE_PERCENT, otherwise ok. */
+export function headroomLevel(percent: number): HeadroomLevel {
+  if (percent <= 0) {
+    return 'past'
+  }
+
+  return percent < CLOSE_PERCENT ? 'close' : 'ok'
+}

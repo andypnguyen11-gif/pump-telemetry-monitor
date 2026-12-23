@@ -32,6 +32,8 @@ The console app is unchanged and still runs by itself: `dotnet run --project src
 
 The page has two views, chosen at the top. **Pipeline** follows one message at a time through the app. **Operations** shows how the pumps and the alerting have been doing over time. The address says which is open (`#operations`), so either can be linked to.
 
+A bar stays at the top of both views. It answers the two questions a visitor has first: is the pipeline running (Live, Paused, Stopped, or Not connected), and is anything wrong (All clear, or how many critical and warning alerts are active and how many are still to acknowledge). Pressing the alert summary opens the Pipeline view at the Active alerts box.
+
 ### Pipeline
 
 Data flows from the pumps, through the channel and the consumer, to the alerts. On a wide screen that is left to right; on a narrow one the boxes stack in the same order.
@@ -39,24 +41,37 @@ Data flows from the pumps, through the channel and the consumer, to the alerts. 
 | Box | What it shows |
 |---|---|
 | Pump hall | The four pumps in 3D, each moved by its own last reading: the impeller turns while the motor draws current, particles in the pipes move at the speed of the flow, the bearing housing glows with temperature, the skid shakes with vibration, and the gauge needle follows pressure. The beacon shows the pump's most severe active alert and flashes until it is acknowledged. Drag to look around. Click a pump, or use the buttons, to look closer. |
-| Producers | Four pumps and the silence watchdog. Each pump card has its tag and name, its last pressure, flow, vibration, bearing temperature, and motor current, its sequence number, and a line of its last 30 pressures with the alert threshold drawn across it. |
+| Producers | Four pumps and the silence watchdog. Each pump card has its tag and name, whether the pump is Normal, Warning, or Critical (its most severe active alert, also the color of the card's edge), its last pressure beside a line of its last 30 pressures with the alert threshold drawn across it, then flow, vibration, bearing temperature, motor current, and sequence number. The fault buttons are in two labelled rows: the three that act on one reading, and the four machine faults. |
 | Channel | How many messages are waiting, out of a capacity of 50, and how many readings have been dropped. |
 | Consumer | The message it handled last, how long that message waited in the channel, and a slider that slows it down. |
-| Detector state | What the detector knows about each device: highest sequence number seen, how long it has been quiet, and whether a silence alert is out. |
-| Active alerts | The conditions that hold right now, critical first, one row per pump and condition, each with an Acknowledge button. A row stays until its condition clears. |
-| Alerts | The newest alerts first, the same text the console prints. The color on each badge is the alert's severity. A pressure alert at or above 130 psi is drawn in red. |
 | Totals | Readings processed, alerts raised, readings dropped, messages failed. |
+| Active alerts | The conditions that hold right now, critical first, one row per pump and condition, each with an Acknowledge button. A row stays until its condition clears. |
+| Detector state | What the detector knows about each device: highest sequence number seen, how long it has been quiet, and whether a silence alert is out. |
+| Alerts | The newest alerts first, the same text the console prints. The color on each badge is the alert's severity. A pressure alert at or above 130 psi is drawn in red. |
 | Storage | Shown when the host has a database: readings stored, alerts stored, and rows it could not store. Faded alerts in the list were read back from the database. |
 | Shutdown order | The four steps of stopping, lit as they happen, with Stop, Pause, and Start. |
 
-Every box has a "?" button. It opens a short note on what the component does, why it is built that way, something to try, and which source file to read.
+Every box has a "?" button. It opens a short note on what the component does, why it is built that way, something to try, and which source file to read. The note takes the keyboard when it opens, and Escape closes it and puts the keyboard back on the "?" that opened it.
+
+### How the page is drawn
+
+The look follows a few rules, most of them borrowed from how control room screens are designed (ISA-101) and from the accessibility guidelines (WCAG 2.2):
+
+- **Color means something is wrong.** The page is neutral grays with one blue for data. Green, amber, and red appear only to mark a state, so an alert is the most colorful thing on the screen.
+- **A state is never color alone.** Every status has a word and a shape beside its color: `● Normal`, `◆ Warning`, `▲ Critical`.
+- **The numbers lead.** A value is large and its unit is small and gray. Figures use digits of equal width, so a changing number does not shift its neighbors.
+- **Controls are quieter than readings.** The fault buttons are small and grouped under a label, so a pump card reads as a reading first.
+- **Both color schemes are tuned.** The status colors are darker on the light scheme than on the dark one, so they carry the same weight on white.
+- **Nothing is too small to press.** Every button is at least 24 pixels high.
+
+`ui/src/status.ts` works out what the bar and the pump cards say (running or not, the alert counts, each pump's state). It is pure and tested, like the other logic behind the page.
 
 ### Operations
 
 | Box | What it shows |
 |---|---|
 | Alert scorecard | How well the alerting has worked since the host started: how many trend warnings came true, how much notice they gave, how long alerts waited to be acknowledged, how many are waiting now, and how long a condition lasted. |
-| Headroom | For each pump, how far each measurement is from its critical limit as a percentage of the limit, and which one is closest. A pump under 15% is marked close, and one at or past a limit is marked past. |
+| Headroom | For each pump, how far each measurement is from its critical limit as a percentage of the limit, and which one is closest. A pump under 15% is marked close and its bar turns amber, and one at or past a limit is marked past. |
 | Trends | A chart of pressure, vibration, bearing temperature, and flow for each pump over the last 5 minutes, 30 minutes, or 2 hours. The dashed lines are the limits and the marks along the top are the alerts. Point at a chart to read a value and its time. Each pump has its machine fault buttons here too. |
 
 How the charts get their data:
@@ -149,8 +164,8 @@ The app needed a few additions so something outside it could watch and poke it. 
 
 ```bash
 dotnet test tests/PumpTelemetry.Tests   # 312 tests: the app, the hooks, the broadcaster, the session, the metrics
-cd ui && npm test                       # 156 tests: the screen state reducer, the explanation text, what the 3D view draws, and the trend charts
-cd ui && npm run e2e                    # 6 browser tests against a running host (Playwright)
+cd ui && npm test                       # 171 tests: the screen state reducer, the status bar's summary, the explanation text, what the 3D view draws, and the trend charts
+cd ui && npm run e2e                    # 10 browser tests against a running host (Playwright)
 ```
 
 The browser tests use the dev server at `http://localhost:5173` unless `BASE_URL` names another page, such as the public demo. The first time, run `npx playwright install chromium`.

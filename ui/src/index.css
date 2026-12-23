@@ -1,33 +1,46 @@
 :root {
   color-scheme: light dark;
-  --page: #f5f5f4;
+  --page: #f3f4f6;
   --surface: #ffffff;
-  --border: #e7e7e7;
-  --text: #191919;
-  --text-muted: #666666;
-  --series: #257de0;
-  --good: #0aac23;
-  --warning: #fbb315;
-  --serious: #f18a59;
-  --critical: #dc3c3d;
-  --button: #f0f0ef;
+  /* A step inside a panel: a pump card, a tile, the track of a meter. */
+  --inset: #f7f8fa;
+  --border: #e2e5ea;
+  --text: #14171c;
+  --text-muted: #5b6472;
+  --series: #1f6fd6;
+  /* The status colors are darker here than in the dark scheme, so they carry the same weight on white. */
+  --good: #12853a;
+  --warning: #b87900;
+  --serious: #c2571c;
+  --critical: #d22f2f;
+  --button: #ffffff;
+  --shadow: 0 1px 2px rgb(16 24 40 / 5%), 0 1px 3px rgb(16 24 40 / 4%);
 
-  font-family: system-ui, -apple-system, 'Segoe UI', sans-serif;
+  font-family: Inter, system-ui, -apple-system, 'Segoe UI', sans-serif;
   font-size: 14px;
-  line-height: 1.4;
+  line-height: 1.45;
   color: var(--text);
   background: var(--page);
+  -webkit-font-smoothing: antialiased;
+  /* Keeps a heading or a focused control clear of the bar that stays at the top. */
+  scroll-padding-top: 72px;
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --page: #101010;
-    --surface: #191919;
-    --border: #303030;
-    --text: #efefef;
-    --text-muted: #9c9c9c;
-    --series: #338ced;
-    --button: #262626;
+    --page: #0b0d11;
+    --surface: #13161c;
+    --inset: #191d25;
+    --border: #272c36;
+    --text: #e8ebf0;
+    --text-muted: #98a1b0;
+    --series: #4c9bf5;
+    --good: #3dbf6a;
+    --warning: #f0b232;
+    --serious: #f18a59;
+    --critical: #f0605f;
+    --button: #1c2029;
+    --shadow: none;
   }
 }
 
@@ -50,13 +63,17 @@ dd {
 }
 
 h1 {
-  font-size: 20px;
+  font-size: 16px;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
 }
 
 h2 {
-  font-size: 13px;
+  font-size: 12px;
+  font-weight: 650;
   text-transform: uppercase;
-  letter-spacing: 0.04em;
+  letter-spacing: 0.06em;
   color: var(--text-muted);
 }
 
@@ -81,19 +98,37 @@ code,
 
 button {
   font: inherit;
+  font-size: 13px;
+  font-weight: 500;
   color: var(--text);
   background: var(--button);
   border: 1px solid var(--border);
   border-radius: 6px;
-  padding: 4px 8px;
+  /* Tall enough to press: 24px is the smallest target WCAG 2.2 allows, and this clears it. */
+  min-height: 28px;
+  padding: 3px 10px;
   cursor: pointer;
+  transition:
+    background-color 120ms ease,
+    border-color 120ms ease;
 }
 
 button:hover:not(:disabled) {
   border-color: var(--series);
+  background: color-mix(in srgb, var(--series) 8%, var(--button));
+}
+
+button:active:not(:disabled) {
+  background: color-mix(in srgb, var(--series) 16%, var(--button));
+}
+
+button[aria-pressed='true'] {
+  border-color: var(--series);
+  background: color-mix(in srgb, var(--series) 14%, var(--button));
 }
 
 button:focus-visible,
+a:focus-visible,
 input:focus-visible {
   outline: 2px solid var(--series);
   outline-offset: 2px;
@@ -118,9 +153,17 @@ button:disabled {
 }
 
 .figure {
-  font-size: 20px;
-  font-weight: 600;
+  font-size: 22px;
+  font-weight: 650;
+  letter-spacing: -0.02em;
+  line-height: 1.15;
   font-variant-numeric: tabular-nums;
+}
+
+/* A unit is set lighter than its value, so the number is what the eye lands on. */
+.unit {
+  color: var(--text-muted);
+  font-size: 12px;
 }
 
 .figure-small {
@@ -135,47 +178,159 @@ button:disabled {
   align-items: center;
   gap: 4px;
   margin-left: 6px;
-  padding: 0 6px;
+  padding: 1px 8px;
   border-radius: 999px;
   border: 1px solid var(--border);
-  border-left-width: 4px;
   font-size: 12px;
+  font-weight: 500;
   white-space: nowrap;
 }
 
 .badge-critical {
-  border-left-color: var(--critical);
+  border-color: color-mix(in srgb, var(--critical) 55%, transparent);
+  background: color-mix(in srgb, var(--critical) 14%, transparent);
 }
 
 .badge-warning {
-  border-left-color: var(--warning);
+  border-color: color-mix(in srgb, var(--warning) 60%, transparent);
+  background: color-mix(in srgb, var(--warning) 16%, transparent);
 }
 
 .badge-serious {
-  border-left-color: var(--serious);
+  border-color: color-mix(in srgb, var(--serious) 55%, transparent);
+  background: color-mix(in srgb, var(--serious) 14%, transparent);
 }
 
 .page {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 12px;
   min-height: 100vh;
-  padding: 12px 16px;
+  max-width: 1760px;
+  margin: 0 auto;
+  padding: 0 20px 24px;
 }
 
 .page.explaining {
   padding-right: 356px;
 }
 
-.page-header {
+/* The bar stays at the top, so the run state and the alert count are in sight wherever the page is scrolled. */
+.app-bar {
+  position: sticky;
+  top: 0;
+  z-index: 5;
   display: flex;
-  align-items: baseline;
-  gap: 16px;
+  align-items: center;
   flex-wrap: wrap;
+  gap: 8px 24px;
+  margin: 0 -20px;
+  padding: 10px 20px;
+  background: color-mix(in srgb, var(--page) 86%, transparent);
+  backdrop-filter: blur(10px);
+  border-bottom: 1px solid var(--border);
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.brand-mark {
+  width: 24px;
+  height: 24px;
+  flex: none;
+}
+
+.brand-mark rect {
+  fill: var(--series);
+}
+
+.brand-mark path {
+  fill: none;
+  stroke: #ffffff;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.app-status {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-left: auto;
+}
+
+.pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 28px;
+  padding: 2px 12px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface);
+  font-size: 13px;
+  font-weight: 550;
+  white-space: nowrap;
+}
+
+.pill-icon {
+  font-size: 10px;
+}
+
+.pill-note {
+  padding-left: 8px;
+  border-left: 1px solid var(--border);
+  color: var(--text-muted);
+  font-weight: 400;
+}
+
+.run-live .pill-icon {
+  color: var(--good);
+}
+
+.run-paused .pill-icon,
+.run-stopped .pill-icon {
+  color: var(--warning);
+}
+
+.run-offline .pill-icon {
+  color: var(--critical);
+}
+
+.alert-pill-clear .pill-icon {
+  color: var(--good);
+  font-size: 12px;
+}
+
+.alert-pill-warning {
+  border-color: color-mix(in srgb, var(--warning) 60%, transparent);
+  background: color-mix(in srgb, var(--warning) 16%, var(--surface));
+}
+
+.alert-pill-critical {
+  border-color: color-mix(in srgb, var(--critical) 55%, transparent);
+  background: color-mix(in srgb, var(--critical) 14%, var(--surface));
+}
+
+.alert-pill-warning .pill-icon {
+  color: var(--warning);
+}
+
+.alert-pill-critical .pill-icon {
+  color: var(--critical);
+}
+
+.intro {
+  max-width: 100ch;
+  font-size: 13px;
 }
 
 .banner {
-  padding: 8px 12px;
+  padding: 10px 14px;
   border: 1px solid var(--border);
   border-left: 4px solid var(--critical);
   border-radius: 6px;
@@ -183,7 +338,7 @@ button:disabled {
 }
 
 .notice {
-  padding: 8px 12px;
+  padding: 10px 14px;
   border: 1px solid var(--border);
   border-left: 4px solid var(--series);
   border-radius: 6px;
@@ -194,12 +349,15 @@ button:disabled {
 .panel {
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: 8px;
-  padding: 10px 12px;
+  border-radius: 10px;
+  box-shadow: var(--shadow);
+  padding: 14px 16px;
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 10px;
   min-width: 0;
+  /* Clears the bar at the top when the alert summary scrolls here. */
+  scroll-margin-top: 72px;
 }
 
 .panel-header {
@@ -212,22 +370,35 @@ button:disabled {
 .explain-button {
   width: 24px;
   height: 24px;
+  min-height: 24px;
   padding: 0;
   border-radius: 50%;
+  font-size: 12px;
   font-weight: 600;
+  color: var(--text-muted);
 }
 
-.plant {
+.key-hint {
+  margin-left: 4px;
+  padding: 0 4px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  color: var(--text-muted);
+  font-size: 11px;
+}
+
+.plant-stage {
   position: relative;
 }
 
+/* Short enough that the pump cards under it start on the first screen. */
 .plant-canvas,
 .plant-loading {
-  height: clamp(300px, 46vh, 520px);
+  height: clamp(260px, 38vh, 440px);
 }
 
 .plant-canvas {
-  border-radius: 6px;
+  border-radius: 8px;
   overflow: hidden;
   /* The scene is a lit room, so it is dark in both color schemes. */
   background: #0e1116;
@@ -240,8 +411,9 @@ button:disabled {
 
 .plant-picker {
   position: absolute;
-  bottom: 34px;
-  left: 8px;
+  bottom: 10px;
+  left: 10px;
+  right: 10px;
   display: flex;
   gap: 4px;
   flex-wrap: wrap;
@@ -254,17 +426,25 @@ button:disabled {
   color: #ffffff;
 }
 
-.plant-picker button[aria-pressed='true'] {
+/* These sit on the scene, which is dark in both color schemes, so they do not take the page's button colors. */
+.plant-picker button:hover:not(:disabled) {
+  border-color: #4da3ff;
+  background: rgba(30, 40, 54, 0.9);
+}
+
+.plant-picker button[aria-pressed='true'],
+.plant-picker button[aria-pressed='true']:hover {
   border-color: #4da3ff;
   background: #17456f;
 }
 
 .plant-readout {
   position: absolute;
-  top: 8px;
-  right: 8px;
-  padding: 8px 10px;
-  border-radius: 6px;
+  top: 10px;
+  right: 10px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  backdrop-filter: blur(6px);
   font-size: 13px;
 }
 
@@ -290,19 +470,33 @@ button:disabled {
 }
 
 .plant-legend {
-  margin: 6px 0 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 18px;
+  margin: 10px 0 0;
+  padding: 0;
+  list-style: none;
   font-size: 12px;
   color: var(--text-muted);
 }
 
+.plant-legend strong {
+  color: var(--text);
+  font-weight: 550;
+}
+
+.plant-hint {
+  margin-left: auto;
+}
+
 .pump-card.selected {
-  outline: 2px solid #4da3ff;
+  outline: 2px solid var(--series);
   outline-offset: -1px;
 }
 
 .pipeline {
   display: grid;
-  grid-template-columns: minmax(0, 1.3fr) 36px minmax(0, 0.7fr) 36px minmax(0, 1.4fr);
+  grid-template-columns: minmax(0, 1.35fr) 28px minmax(0, 0.7fr) 28px minmax(0, 1.35fr);
   gap: 6px;
   align-items: stretch;
 }
@@ -321,18 +515,14 @@ button:disabled {
 .right {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 12px;
   min-width: 0;
-}
-
-.middle > .panel {
-  flex: 1;
 }
 
 .bottom {
   display: grid;
-  grid-template-columns: 1fr 1.4fr;
-  gap: 10px;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
 }
 
 .ingest-note {
@@ -341,7 +531,7 @@ button:disabled {
 }
 
 .bottom-with-storage {
-  grid-template-columns: 1fr 0.8fr 1.2fr;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr);
 }
 
 .flow {
@@ -384,22 +574,43 @@ button:disabled {
 
 .pump-card {
   border: 1px solid var(--border);
-  border-radius: 6px;
-  padding: 8px;
+  border-left: 3px solid var(--border);
+  border-radius: 8px;
+  background: var(--inset);
+  padding: 10px 12px;
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 8px;
   min-width: 0;
+}
+
+/* The edge of a card takes the color of the pump's worst active alert. The words beside the name say the same. */
+.pump-normal {
+  border-left-color: var(--good);
+}
+
+.pump-warning {
+  border-left-color: var(--warning);
+}
+
+.pump-critical {
+  border-left-color: var(--critical);
 }
 
 .tick-card {
   grid-column: 1 / -1;
+  gap: 4px;
 }
 
 .pump-head {
   display: flex;
   justify-content: space-between;
-  align-items: baseline;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.pump-title {
+  min-width: 0;
 }
 
 .pump-name {
@@ -411,12 +622,54 @@ button:disabled {
   white-space: nowrap;
 }
 
+.state {
+  flex: none;
+  font-size: 12px;
+  font-weight: 550;
+  white-space: nowrap;
+}
+
+.state-none {
+  color: var(--text-muted);
+  font-weight: 400;
+}
+
+.state-normal span {
+  color: var(--good);
+}
+
+.state-warning span {
+  color: var(--warning);
+}
+
+.state-critical span {
+  color: var(--critical);
+}
+
+.pump-main {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+}
+
+.pump-pressure {
+  flex: none;
+}
+
 .pump-signals {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 4px;
+  /* Two columns where a card is wide enough for them, one where it is not, so a value is never cut off. */
+  grid-template-columns: repeat(auto-fit, minmax(125px, 1fr));
+  gap: 2px 16px;
   margin: 0;
   font-size: 12px;
+}
+
+.pump-signals div {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
 }
 
 .pump-signals dt {
@@ -425,13 +678,36 @@ button:disabled {
 
 .pump-signals dd {
   margin: 0;
+  font-weight: 550;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
 
+/* The fault buttons are what the page is for, but they are not the reading: smaller and quieter than the numbers. */
+.fault-row {
+  gap: 4px;
+}
+
+.fault-row button {
+  min-height: 24px;
+  padding: 1px 8px;
+  font-size: 12px;
+  font-weight: 400;
+  background: var(--surface);
+}
+
+.fault-label {
+  flex-basis: 100%;
+  color: var(--text-muted);
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
 .sparkline {
-  width: 100%;
-  height: 44px;
+  flex: 1 1 110px;
+  min-width: 0;
+  height: 40px;
 }
 
 .series-line {
@@ -476,9 +752,9 @@ button:disabled {
 }
 
 .meter {
-  height: 14px;
-  border-radius: 4px;
-  background: var(--button);
+  height: 10px;
+  border-radius: 999px;
+  background: var(--inset);
   border: 1px solid var(--border);
   overflow: hidden;
 }
@@ -486,8 +762,18 @@ button:disabled {
 .meter-fill {
   height: 100%;
   background: var(--series);
-  border-radius: 0 4px 4px 0;
+  border-radius: 999px;
   transition: width 120ms linear;
+}
+
+/* A meter near its limit changes color. The number or the badge beside it says so in words. */
+.meter-close .meter-fill {
+  background: var(--warning);
+}
+
+.meter-past {
+  border-color: var(--critical);
+  background: color-mix(in srgb, var(--critical) 25%, transparent);
 }
 
 .channel,
@@ -531,7 +817,7 @@ button:disabled {
 .detector th,
 .detector td {
   text-align: left;
-  padding: 3px 6px;
+  padding: 5px 8px;
   border-bottom: 1px solid var(--border);
   font-weight: 400;
 }
@@ -539,6 +825,11 @@ button:disabled {
 .detector thead th {
   color: var(--text-muted);
   font-size: 12px;
+}
+
+.detector tbody tr:last-child th,
+.detector tbody tr:last-child td {
+  border-bottom: none;
 }
 
 .detector .number {
@@ -554,25 +845,33 @@ button:disabled {
   min-height: 0;
 }
 
+/* The list takes whatever height its column has left and scrolls inside it, so it never makes the page longer. */
 .alert-feed {
   overflow-y: auto;
-  height: 190px;
+  flex: 1 1 0;
+  min-height: 200px;
   display: flex;
   flex-direction: column;
-  gap: 3px;
+  gap: 2px;
 }
 
 .alert-feed li {
   display: flex;
   align-items: baseline;
   gap: 4px;
+  padding: 3px 6px;
+  border-left: 3px solid transparent;
+  border-radius: 4px;
   white-space: nowrap;
 }
 
+.alert-feed .badge {
+  margin-left: 2px;
+}
+
 .alert-feed li.alert-severe {
-  padding-left: 4px;
-  border-left: 4px solid var(--critical);
-  background: color-mix(in srgb, var(--critical) 18%, transparent);
+  border-left-color: var(--critical);
+  background: color-mix(in srgb, var(--critical) 14%, transparent);
 }
 
 .alert-feed li.alert-earlier {
@@ -591,9 +890,10 @@ button:disabled {
 .active-alerts li {
   display: flex;
   align-items: center;
-  gap: 6px;
-  padding: 2px 4px;
-  border-left: 4px solid transparent;
+  gap: 8px;
+  padding: 5px 8px;
+  border-left: 3px solid transparent;
+  border-radius: 4px;
 }
 
 .active-alerts .badge {
@@ -603,12 +903,25 @@ button:disabled {
 
 .active-alerts li.unacknowledged-critical {
   border-left-color: var(--critical);
-  background: color-mix(in srgb, var(--critical) 18%, transparent);
+  background: color-mix(in srgb, var(--critical) 12%, transparent);
 }
 
 .active-alerts li.unacknowledged-warning {
   border-left-color: var(--warning);
-  background: color-mix(in srgb, var(--warning) 18%, transparent);
+  background: color-mix(in srgb, var(--warning) 14%, transparent);
+}
+
+.empty-ok {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--text-muted);
+}
+
+.empty-ok::before {
+  content: '✓';
+  color: var(--good);
+  font-weight: 700;
 }
 
 .active-type {
@@ -626,12 +939,20 @@ button:disabled {
 
 .stats {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 8px;
 }
 
+.stat {
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: var(--inset);
+  border: 1px solid var(--border);
+  min-width: 0;
+}
+
 .stats-three {
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(3, minmax(0, 1fr));
 }
 
 .storage-note {
@@ -652,7 +973,7 @@ button:disabled {
 .steps {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
-  gap: 8px;
+  gap: 12px;
 }
 
 .step {
@@ -680,7 +1001,8 @@ button:disabled {
 .step.reached .step-mark {
   background: var(--good);
   border-color: var(--good);
-  color: #ffffff;
+  color: var(--surface);
+  font-weight: 700;
 }
 
 .explain-panel {
@@ -688,14 +1010,17 @@ button:disabled {
   top: 0;
   right: 0;
   bottom: 0;
+  z-index: 10;
   width: 340px;
-  padding: 16px;
+  padding: 20px;
   overflow-y: auto;
   background: var(--surface);
   border-left: 1px solid var(--border);
+  box-shadow: -4px 0 16px rgb(0 0 0 / 6%);
   display: flex;
   flex-direction: column;
   gap: 8px;
+  line-height: 1.55;
 }
 
 .explain-panel h2 {
@@ -726,7 +1051,11 @@ button:disabled {
   }
 
   .page.explaining {
-    padding-right: 16px;
+    padding-right: 20px;
+  }
+
+  .plant-hint {
+    margin-left: 0;
   }
 
   .explain-panel {
@@ -741,8 +1070,15 @@ button:disabled {
 }
 
 @media (max-width: 560px) {
-  .producers,
-  .stats,
+  /* Three rows of bar are too much to keep on a phone, so here it scrolls away with the page. */
+  .app-bar {
+    position: static;
+  }
+
+  .app-status {
+    margin-left: 0;
+  }
+
   .steps {
     grid-template-columns: 1fr 1fr;
   }
@@ -751,9 +1087,6 @@ button:disabled {
     grid-template-columns: minmax(0, 1fr);
   }
 
-  .stats-three {
-    grid-template-columns: 1fr;
-  }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -766,26 +1099,29 @@ button:disabled {
     display: none;
   }
 
-  .meter-fill {
+  .meter-fill,
+  button {
     transition: none;
   }
 }
 
-/* The two views. The current one is underlined, and both are ordinary links so the address says which is open. */
+/* The two views, as one control with two halves. Both are ordinary links, so the address says which is open. */
 .views {
   display: flex;
-  gap: 4px;
-  margin-top: 12px;
-  border-bottom: 1px solid var(--border);
+  gap: 2px;
+  padding: 3px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--inset);
 }
 
 .views a {
-  padding: 8px 14px;
+  padding: 3px 14px;
+  border-radius: 6px;
   color: var(--text-muted);
   text-decoration: none;
-  font-weight: 600;
-  border-bottom: 2px solid transparent;
-  margin-bottom: -1px;
+  font-size: 13px;
+  font-weight: 550;
 }
 
 .views a:hover {
@@ -794,12 +1130,13 @@ button:disabled {
 
 .views a[aria-current='page'] {
   color: var(--text);
-  border-bottom-color: var(--series);
+  background: var(--surface);
+  box-shadow: var(--shadow), 0 0 0 1px var(--border);
 }
 
 .operations {
   display: grid;
-  gap: 16px;
+  gap: 12px;
   grid-template-columns: minmax(0, 1fr);
 }
 
@@ -823,7 +1160,7 @@ button:disabled {
 
 .headroom th,
 .headroom td {
-  padding: 6px 12px 6px 0;
+  padding: 8px 12px 8px 0;
   text-align: left;
   font-weight: 400;
   border-top: 1px solid var(--border);
@@ -849,7 +1186,7 @@ button:disabled {
   display: block;
   flex: 1;
   min-width: 40px;
-  max-width: 120px;
+  max-width: 140px;
   height: 8px;
 }
 
@@ -875,15 +1212,10 @@ button:disabled {
   margin: 0;
 }
 
-.trend-controls button[aria-pressed='true'] {
-  border-color: var(--series);
-  box-shadow: inset 0 0 0 1px var(--series);
-}
-
 .trend-pump {
   border-top: 1px solid var(--border);
-  padding-top: 12px;
-  margin-top: 12px;
+  padding-top: 14px;
+  margin-top: 6px;
 }
 
 .trend-pump-head {
@@ -909,12 +1241,16 @@ button:disabled {
 .trend-grid {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 16px;
+  gap: 12px;
 }
 
 .trend {
   margin: 0;
   min-width: 0;
+  padding: 10px 12px 4px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--inset);
 }
 
 .trend figcaption {

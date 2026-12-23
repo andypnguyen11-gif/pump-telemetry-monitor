@@ -1,10 +1,7 @@
 import type { Limits } from '../events'
 import type { PumpState } from '../state'
 import { measures } from './chart'
-import { headrooms, tightest } from './headroom'
-
-/** A pump is drawn as close to a limit from here down. */
-export const CLOSE_PERCENT = 15
+import { headroomLevel, headrooms, tightest } from './headroom'
 
 function describe(percent: number): string {
   return percent <= 0 ? 'past its limit' : `${percent.toFixed(0)}%`
@@ -41,7 +38,7 @@ export function HeadroomTable({ pumps, limits }: { pumps: PumpState[]; limits: L
                       <span className="muted">–</span>
                     ) : (
                       <span className="headroom-cell">
-                        <span className="meter" aria-hidden="true">
+                        <span className={`meter meter-${headroomLevel(percent)}`} aria-hidden="true">
                           <span className="meter-fill" style={{ width: `${Math.max(0, percent)}%` }} />
                         </span>
                         <span className="headroom-value">{describe(percent)}</span>
@@ -55,9 +52,9 @@ export function HeadroomTable({ pumps, limits }: { pumps: PumpState[]; limits: L
                   <span className="muted">no readings</span>
                 ) : (
                   <>
-                    {closest.percent <= 0 ? (
+                    {headroomLevel(closest.percent) === 'past' ? (
                       <span className="badge badge-critical">▲ past</span>
-                    ) : closest.percent < CLOSE_PERCENT ? (
+                    ) : headroomLevel(closest.percent) === 'close' ? (
                       <span className="badge badge-warning">↗ close</span>
                     ) : null}{' '}
                     {closestMeasure.label}, {describe(closest.percent)}
