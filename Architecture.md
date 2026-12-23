@@ -34,7 +34,8 @@ flowchart LR
 
         observer{{"IPipelineObserver<br/>told about each handled message"}}
         broadcaster["EventBroadcaster<br/>SSE to browsers, pause and delay"]
-        metrics["PipelineMetrics<br/>System.Diagnostics.Metrics"]
+        metrics["PipelineMetrics, PlantMetrics<br/>System.Diagnostics.Metrics"]
+        insights["AlertInsights<br/>did a warning come true, time to acknowledge"]
         writer["StorageWriter<br/>own bounded queue, batches, retries"]
         guard["DemoGuard<br/>undoes pause and stop on a public page"]
         retention["RetentionJob<br/>deletes old rows hourly"]
@@ -52,6 +53,9 @@ flowchart LR
     source ==>|"TelemetryProducer: TryWrite, stamped on arrival"| channel
     consumer ==> observer
     observer ==> metrics
+    observer ==> insights
+    insights -.->|"GET /api/insights"| browser
+    insights ==>|"OTLP over HTTP"| prometheus
     observer ==> writer
     observer ==> broadcaster
     broadcaster ==>|"Server-Sent Events"| browser
@@ -59,7 +63,7 @@ flowchart LR
     guard -.->|"checks every second"| session
     writer ==>|"COPY to staging, insert ON CONFLICT DO NOTHING"| postgres
     retention -.-> postgres
-    postgres -.->|"recent alerts on page load"| browser
+    postgres -.->|"recent alerts, and history for the trend charts"| browser
     metrics ==>|"OTLP over HTTP"| prometheus
     prometheus --> grafana
 ```
@@ -67,8 +71,10 @@ flowchart LR
 What the diagram is meant to show:
 
 - **The core has three hooks and the host uses all of them.** Readings come in through a `TelemetryProducer`, everything that watches goes through `IPipelineObserver`, and alerts leave through `IAlertSink`. The detector, the channel, and the consumer loop did not change when storage, MQTT, or metrics were added.
-- **Nothing slow sits in the consumer's path.** The observers are called in order: metrics, then storage, then the broadcaster. The first two only record or enqueue. The broadcaster is last because it is the one that can hold the consumer, on purpose, when someone presses Pause or moves the delay slider.
+- **Nothing slow sits in the consumer's path.** The observers are called in order: the metrics and the alert scorecard, then storage, then the broadcaster. All but the last only record or enqueue. The broadcaster is last because it is the one that can hold the consumer, on purpose, when someone presses Pause or moves the delay slider.
 - **Storage repeats the pipeline's own idea.** `StorageWriter` has a bounded queue that drops its oldest row when full, and a separate loop that writes batches. An unreachable database fills that queue and costs stored rows, which are counted. It cannot fill the pipeline's channel or delay an alert.
+- **The alerting is measured from outside.** `AlertInsights` is one more observer. It matches each trend warning to the limit alert it predicted, times how long an alert waits for an operator, and times how long a condition lasts. The detector does not know it exists, so measuring the alerts cannot change them.
+- **The trend charts read history the cheap way.** The page asks Postgres for the last while, thinned to about 240 points a pump with the worst value of each stretch kept, and then adds live readings from the event stream it already has.
 - **MQTT is just another producer.** `MqttSource` writes with `TryWrite` and stamps each reading when it arrives, so backpressure, silence detection, and the shutdown order apply to it without special cases. A broker that goes down shows up as silent devices.
 
 ### Deployment

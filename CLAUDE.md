@@ -21,7 +21,7 @@ It has two layers, and they follow different rules:
 - `Architecture.md` shows the components, the runtime flow, and the shutdown order.
 - `docs/performance.md` has measured throughput and latency, and how to reproduce them.
 - `Tasks.md` is the build checklist, grouped by pull request.
-- `docs/learning-ui.md` describes the page. `.railway/railway.ts` configures the public demo on Railway; preview a change to it with `railway config plan` before `railway config apply`, because a variable missing from the file is deleted from the service.
+- `docs/learning-ui.md` describes the page and its two views. `.railway/railway.ts` configures the public demo on Railway; preview a change to it with `railway config plan` before `railway config apply`, because a variable missing from the file is deleted from the service.
 - `PRD.md` and `DECISIONS.md` are local planning notes. They are gitignored and may not exist in a clone.
 
 ## Tech stack
@@ -32,7 +32,8 @@ It has two layers, and they follow different rules:
 - xUnit with its built-in `Assert`
 - In the host only: Npgsql for Postgres, and OpenTelemetry to send metrics over OTLP
 - In the MQTT adapter only: MQTTnet
-- In the page (`ui/`) only: React, and Three.js for the 3D pump hall. `ui/src/plant/visuals.ts` decides what a reading means for the picture and is pure and tested; the scene only draws the result
+- In the page (`ui/`) only: React, and Three.js for the 3D pump hall. `ui/src/plant/visuals.ts` decides what a reading means for the picture and is pure and tested; the scene only draws the result. The trend charts in `ui/src/operations` are hand drawn SVG with no chart library, and their arithmetic (`history.ts`, `chart.ts`, `headroom.ts`) is pure and tested the same way
+- In the page's browser tests (`ui/e2e`) only: Playwright. They run against a running host, so they are not part of `npm test` or CI
 - In the integration tests only: Testcontainers, which starts a real Postgres in Docker
 - `Microsoft.Extensions.TimeProvider.Testing` (`FakeTimeProvider`) in the test project only
 
@@ -49,6 +50,7 @@ It has two layers, and they follow different rules:
 | Run the dashboard host | `dotnet run --project src/PumpTelemetry.Dashboard` |
 | Run everything in containers | `docker compose up --build` |
 | Run the load test | `dotnet run -c Release --project src/PumpTelemetry.LoadTest` |
+| Run the page's browser tests (needs a running host; `BASE_URL` picks which) | `cd ui && npm run e2e` |
 | Run the pumps as their own process (needs a broker on localhost:1883) | `dotnet run --project src/PumpTelemetry.Devices` |
 
 ## Architecture rules
@@ -81,6 +83,8 @@ Data flows one way: device simulators and the silence watchdog write to one chan
 - **Delivery is at least once.** A duplicate reading is reported as out of order by the detector and stored once.
 - **Metrics are recorded with the built in meters.** `PipelineMetrics` uses `System.Diagnostics.Metrics` and knows nothing about where the numbers go. OpenTelemetry is set up in one place, `DashboardHost`, and only when `OTEL_EXPORTER_OTLP_METRICS_ENDPOINT` is set.
 - **A public page protects itself.** With `DEMO_MODE=true`, `DemoGuard` resumes a paused consumer after 30 seconds, restarts a stopped run after 15, and resets a slowed consumer after 60, and the control endpoints are rate limited per address. The controls themselves stay open, because they are the point of the page.
+- **Measuring the alerting is the host's business too.** `AlertInsights` watches what the detector reports and works out whether a trend warning came true (its limit alert followed within 30 seconds), how much notice it gave, how long an alert waited to be acknowledged, and how long a condition lasted. It times everything between the stamps on the messages, like the silence check. `PlantMetrics` reports each pump's last reading and its headroom. Neither changes anything in the core.
+- **History is thinned by the database.** `GET /api/history` answers with about 240 points a pump whatever the time span, and each point keeps the worst value of its stretch of time (highest pressure, temperature, and vibration, lowest flow), never the average, so a short spike survives. With no database it answers with nothing and the page draws what the live stream gives it.
 - **Acknowledging is the host's business.** `AlertAcknowledgements` remembers which active alerts an operator has acknowledged and forgets one when its condition clears. The detector knows nothing of it.
 - **Stored data has a lifetime.** `RetentionJob` deletes rows older than `RETENTION_HOURS` (default 24).
 
