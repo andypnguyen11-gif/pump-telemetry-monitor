@@ -1,4 +1,5 @@
 export type ComponentKey =
+  | 'plant'
   | 'pumps'
   | 'ticks'
   | 'channel'
@@ -20,6 +21,22 @@ export interface Explanation {
 }
 
 export const explanations: Record<ComponentKey, Explanation> = {
+  plant: {
+    title: 'Pump hall',
+    what:
+      'The four pumps drawn in three dimensions, each one moved by its own last reading. ' +
+      'The impeller turns while the motor draws current. The particles in the pipes move at the speed of the flow. ' +
+      'The bearing housing glows as its temperature rises, the skid shakes with vibration, and the needle on the gauge follows pressure. ' +
+      'The beacon takes the color of the pump\'s most severe active alert and flashes until someone acknowledges it.',
+    why:
+      'A fault is easier to follow as a machine than as five numbers. ' +
+      'Nothing here is animated for its own sake: what a reading means for the picture is worked out by one small pure function, which has tests, and the scene only draws the result. ' +
+      'The scene is a view like any other on the page. It reads the same events and keeps no state of its own, so it cannot disagree with the panels below it.',
+    tryIt:
+      'Click a pump, then press Dry run on its card below. The particles thin out and stop, the skid starts to shake, the bearing begins to glow, and after 42 seconds the motor trips and the impeller coasts to a stop. ' +
+      'Acknowledge its alerts and the beacon stops flashing.',
+    source: 'ui/src/plant/visuals.ts',
+  },
   pumps: {
     title: 'Device simulators',
     what:

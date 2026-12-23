@@ -217,6 +217,89 @@ button:disabled {
   font-weight: 600;
 }
 
+.plant {
+  position: relative;
+}
+
+.plant-canvas,
+.plant-loading {
+  height: clamp(300px, 46vh, 520px);
+}
+
+.plant-canvas {
+  border-radius: 6px;
+  overflow: hidden;
+  /* The scene is a lit room, so it is dark in both color schemes. */
+  background: #0e1116;
+  cursor: grab;
+}
+
+.plant-canvas canvas {
+  display: block;
+}
+
+.plant-picker {
+  position: absolute;
+  bottom: 34px;
+  left: 8px;
+  display: flex;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+
+.plant-picker button,
+.plant-readout {
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  background: rgba(14, 17, 22, 0.78);
+  color: #ffffff;
+}
+
+.plant-picker button[aria-pressed='true'] {
+  border-color: #4da3ff;
+  background: #17456f;
+}
+
+.plant-readout {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  padding: 8px 10px;
+  border-radius: 6px;
+  font-size: 13px;
+}
+
+.plant-readout span {
+  color: #a9b4c0;
+}
+
+.plant-readout dl {
+  display: grid;
+  grid-template-columns: auto auto;
+  gap: 2px 12px;
+  margin: 6px 0 0;
+}
+
+.plant-readout dt {
+  color: #a9b4c0;
+}
+
+.plant-readout dd {
+  margin: 0;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.plant-legend {
+  margin: 6px 0 0;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.pump-card.selected {
+  outline: 2px solid #4da3ff;
+  outline-offset: -1px;
+}
+
 .pipeline {
   display: grid;
   grid-template-columns: minmax(0, 1.3fr) 36px minmax(0, 0.7fr) 36px minmax(0, 1.4fr);

@@ -34,6 +34,7 @@ Data flows from the pumps, through the channel and the consumer, to the alerts. 
 
 | Box | What it shows |
 |---|---|
+| Pump hall | The four pumps in 3D, each moved by its own last reading: the impeller turns while the motor draws current, particles in the pipes move at the speed of the flow, the bearing housing glows with temperature, the skid shakes with vibration, and the gauge needle follows pressure. The beacon shows the pump's most severe active alert and flashes until it is acknowledged. Drag to look around. Click a pump, or use the buttons, to look closer. |
 | Producers | Four pumps and the silence watchdog. Each pump card has its tag and name, its last pressure, flow, vibration, bearing temperature, and motor current, its sequence number, and a line of its last 30 pressures with the alert threshold drawn across it. |
 | Channel | How many messages are waiting, out of a capacity of 50, and how many readings have been dropped. |
 | Consumer | The message it handled last, how long that message waited in the channel, and a slider that slows it down. |
@@ -60,7 +61,8 @@ With `DEMO_MODE=true` the host is safe to leave open to anyone. The controls sti
 | Press **Bearing wear** on a pump | Vibration creeps up for most of a minute, from 1 to 9 mm/s. Bearing temperature only starts to move in the second half. The alerts tell the story in order: a vibration warning, a trend warning for vibration and one for temperature, the temperature warning, then both critical alerts. The pump trips at 100 °C and restarts 15 seconds later. |
 | Press **Cavitation** on a pump | Pressure and flow sag by about a fifth and jump around from reading to reading, and vibration rises to 6 mm/s. It recovers after 45 seconds. |
 | Press **Dry run** on a pump | Pressure and flow fall to nothing within 4 seconds and the motor current drops to a third. The bearing heats steadily until the pump trips. |
-| Press **Acknowledge** on an active alert | The row loses its color and says acknowledged, for every visitor. It stays that way until the condition clears. The next time the condition happens it starts unacknowledged. |
+| Click a pump in the pump hall, then press **Dry run** on its card | The particles thin out and stop, the skid starts to shake, the bearing begins to glow, and after 42 seconds the motor trips and the impeller coasts to a stop. Five seconds later it restarts. |
+| Press **Acknowledge** on an active alert | The row loses its color and says acknowledged, for every visitor. The pump's beacon in the pump hall stops flashing. It stays that way until the condition clears. The next time the condition happens it starts unacknowledged. |
 | Press **Go silent** on a pump | Its quiet time climbs. Just after it passes 5.0 s, the next tick raises one `DeviceSilent` alert and the flag turns on. The flag clears when the pump sends again. |
 | Move **Delay per message** to 500 ms | The channel fills, the dropped count climbs, and "waited" grows to several seconds. The pumps keep writing at full speed. That is `DropOldest`. A full channel usually reads 49 of 50, because the count is taken just after the consumer removed a message. |
 | Leave the consumer slowed for a minute | `DeviceSilent` alerts start to appear for pumps that never went silent. Waiting in the channel does not distort the silence check, because quiet time is measured between the stamps on the messages. Dropping does: a dropped reading looks like silence, and a dropped tick delays the check. This is the real cost of `DropOldest` under sustained overload. |
@@ -75,6 +77,22 @@ With `DEMO_MODE=true` the host is safe to leave open to anyone. The controls sti
 | Stop the host with Ctrl+C, then start it again | A "Not connected" banner appears, then the page recovers without a reload. |
 
 One thing to know: the pump cards show the last reading the consumer **handled**, not the last one the pump wrote. With the consumer slowed, the cards lag behind the pumps by the "waited" time.
+
+## The pump hall
+
+The 3D view is in `ui/src/plant`, in three parts that each do one thing:
+
+| File | What it does |
+|---|---|
+| `visuals.ts` | Pure functions that turn a reading and the active alerts into what to draw: running or not, flow as a fraction, bearing glow, shake, gauge angle, and the beacon. This is the only place that decides what a number means for the picture, and it is what the tests cover. |
+| `PlantScene.ts` | The Three.js scene. It builds the pumps and pipes once, then each frame eases them toward the last values it was given. A rotor comes up to speed quickly and coasts down slowly, so a trip looks like one. |
+| `PlantView.tsx` | The React component. It owns the scene's lifetime, passes it new values when the page's state changes, and offers the same pump selection as buttons for a keyboard. |
+
+- **It is a view and nothing more.** It reads the same state as every other panel and sends nothing to the host, so it cannot disagree with the numbers.
+- **It loads after the page.** Three.js is fetched as its own chunk, so the panels draw first.
+- **It respects a request for less motion.** With `prefers-reduced-motion` the camera does not drift, the skid does not shake, and the beacon is steady.
+- **It is optional.** A browser without WebGL gets a one line note in its place.
+- **Vibration is drawn, not simulated.** Real vibration is far too fast and small to see, so the shake is a jitter whose size follows the reading.
 
 ## How it connects to the app
 
@@ -108,8 +126,8 @@ The app needed a few additions so something outside it could watch and poke it. 
 ## Tests
 
 ```bash
-dotnet test              # 102 tests: the app, the hooks, the broadcaster, the session
-cd ui && npm test        # 52 tests: the screen state reducer and the explanation text
+dotnet test tests/PumpTelemetry.Tests   # 267 tests: the app, the hooks, the broadcaster, the session
+cd ui && npm test                       # 86 tests: the screen state reducer, the explanation text, and what the 3D view draws
 ```
 
 None of the C# tests waits in real time. The HTTP endpoints have no tests of their own: they are thin wrappers over `MonitorSession`, which does.

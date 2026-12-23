@@ -12,7 +12,7 @@ A telemetry monitor for four pumps. It raises an alert when a reading looks abno
 - vibration or bearing temperature past a warning or a critical limit, or flow that has collapsed
 - a value that is rising fast enough to pass its limit within 15 seconds
 
-![The live page: pumps on the left, the channel and consumer in the middle, detector state and alerts on the right](docs/images/dashboard.png)
+![The live page: the pump hall in 3D at the top, then the pumps on the left, the channel and consumer in the middle, detector state and alerts on the right](docs/images/dashboard.png)
 
 It started as a small console app whose interesting part is the concurrency: several producers, one bounded channel, one consumer, and a clean shutdown. That core is still here and still has no database, network, or settings. Around it is a host that turns it into a deployed service, added without changing how the core works.
 
@@ -23,7 +23,7 @@ It started as a small console app whose interesting part is the concurrency: sev
 | **Core** (`src/PumpTelemetry`) | The pipeline: simulated pumps, a bounded channel, a single consumer, the alert detector. Runs by itself as a console app |
 | **Pump model** (`src/PumpTelemetry/Simulation`) | Each pump reports pressure, flow, vibration, bearing temperature, and motor current from a small model of a centrifugal pump, and can be given a machine fault that unfolds over time |
 | **Host** (`src/PumpTelemetry.Dashboard`) | Runs the same pipeline behind a web server, streams what it does to a browser, and plugs in everything below |
-| **Page** (`ui/`) | A React page that shows the pipeline working, with controls to inject faults, slow or pause the consumer, and stop the run |
+| **Page** (`ui/`) | A React page that shows the pipeline working, with controls to inject faults, slow or pause the consumer, and stop the run. At the top is the pump hall in 3D (Three.js), where each pump is moved by its own readings |
 | **Storage** | Readings and alerts in Postgres, written in batches from a queue of its own so the database can never slow an alert |
 | **Metrics** | OpenTelemetry metrics sent to Prometheus, with a Grafana dashboard |
 | **MQTT ingest** (`src/PumpTelemetry.Mqtt`, `src/PumpTelemetry.Devices`) | The pumps as a separate process that publishes through a broker, the way field devices report |
@@ -34,7 +34,7 @@ Some numbers, from one machine ([how they were measured](docs/performance.md)):
 
 - The single consumer handles about **500,000 readings a second** with 0.1% dropped and a 99th percentile wait of **1 ms**
 - Postgres storage keeps up to about **50,000 rows a second** with nothing lost
-- **349 automated tests**: 267 unit tests that never sleep, 14 integration tests against a real Postgres and a real MQTT broker, and 68 for the page
+- **367 automated tests**: 267 unit tests that never sleep, 14 integration tests against a real Postgres and a real MQTT broker, and 86 for the page
 
 ## Run it
 
@@ -175,7 +175,7 @@ A real fault of this kind takes hours to weeks. Here each one is squeezed into u
 
 ## Tests
 
-267 unit tests run in about a second, and none of them sleeps to wait for a result. 14 integration tests run the SQL against a real Postgres and the MQTT code against a real broker, both started by Testcontainers. 68 more cover the page's state logic.
+267 unit tests run in about a second, and none of them sleeps to wait for a result. 14 integration tests run the SQL against a real Postgres and the MQTT code against a real broker, both started by Testcontainers. 86 more cover the page's state logic and the rules that turn a reading into what the 3D view draws.
 
 - **Detector:** pressure boundaries, ordering, duplicates, gaps, independent devices, silence, a consumer that falls behind, and alert text that stays the same under a different culture. Each limit alert at its boundary, its clear margin, and its escalation. The trend warning's exact projection, and the cases that must not raise one: a steady value, a single spike, and a pump restarting.
 - **Machine faults end to end:** each fault runs from a seeded simulator through the detector and must raise one exact sequence of alerts, and a healthy pump must raise none in 5,000 readings. Silence tests use `FakeTimeProvider` to move the clock, and a small test clock to step the time of day on its own.

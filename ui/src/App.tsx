@@ -1,4 +1,4 @@
-import { useEffect, useReducer, useState } from 'react'
+import { lazy, Suspense, useEffect, useReducer, useState } from 'react'
 import { connect, watchStorage } from './api'
 import { ActiveAlerts } from './components/ActiveAlerts'
 import { AlertFeed } from './components/AlertFeed'
@@ -14,6 +14,9 @@ import { StorageView } from './components/StorageView'
 import type { ComponentKey } from './explanations'
 import { initialState, reduce } from './state'
 
+// Three.js is most of the page's weight, so it is fetched on its own and the panels do not wait for it.
+const PlantView = lazy(() => import('./plant/PlantView'))
+
 /** An arrow between two stages. The dot runs along it once for each message the consumer handles. */
 function Flow({ pulse }: { pulse: number }) {
   return (
@@ -26,6 +29,7 @@ function Flow({ pulse }: { pulse: number }) {
 export default function App() {
   const [state, dispatch] = useReducer(reduce, initialState)
   const [explaining, setExplaining] = useState<ComponentKey | null>(null)
+  const [selectedPump, setSelectedPump] = useState<string | null>(null)
 
   useEffect(() => connect(dispatch), [])
   useEffect(() => watchStorage(dispatch), [])
@@ -56,6 +60,18 @@ export default function App() {
         </p>
       )}
 
+      <Panel title="Pump hall" explainKey="plant" onExplain={setExplaining}>
+        <Suspense fallback={<p className="muted plant-loading">Loading the 3D view.</p>}>
+          <PlantView
+            pumps={state.pumps}
+            activeAlerts={state.activeAlerts}
+            live={state.connected && state.running}
+            selected={selectedPump}
+            onSelect={setSelectedPump}
+          />
+        </Suspense>
+      </Panel>
+
       <main className="pipeline">
         <Panel title="Producers" explainKey="pumps" onExplain={setExplaining} className="producers">
           {state.ingest === 'mqtt' && (
@@ -64,7 +80,13 @@ export default function App() {
             </p>
           )}
           {state.pumps.map((pump) => (
-            <PumpCard key={pump.deviceId} pump={pump} pressureThreshold={state.pressureThreshold} running={state.running} />
+            <PumpCard
+              key={pump.deviceId}
+              pump={pump}
+              pressureThreshold={state.pressureThreshold}
+              running={state.running}
+              selected={pump.deviceId === selectedPump}
+            />
           ))}
           <article className="pump-card tick-card">
             <div className="pump-head">

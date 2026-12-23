@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest'
 import { explanations, type ComponentKey } from './explanations'
 
 const keys: ComponentKey[] = [
+  'plant',
   'pumps',
   'ticks',
   'channel',
@@ -30,7 +31,7 @@ describe('explanations', () => {
     expect(existsSync(resolve(repositoryRoot, explanations[key].source))).toBe(true)
   })
 
-  it('covers exactly the ten components', () => {
+  it('covers exactly the eleven components', () => {
     expect(Object.keys(explanations).sort()).toEqual([...keys].sort())
   })
 })

@@ -32,6 +32,7 @@ It has two layers, and they follow different rules:
 - xUnit with its built-in `Assert`
 - In the host only: Npgsql for Postgres, and OpenTelemetry to send metrics over OTLP
 - In the MQTT adapter only: MQTTnet
+- In the page (`ui/`) only: React, and Three.js for the 3D pump hall. `ui/src/plant/visuals.ts` decides what a reading means for the picture and is pure and tested; the scene only draws the result
 - In the integration tests only: Testcontainers, which starts a real Postgres in Docker
 - `Microsoft.Extensions.TimeProvider.Testing` (`FakeTimeProvider`) in the test project only
 
