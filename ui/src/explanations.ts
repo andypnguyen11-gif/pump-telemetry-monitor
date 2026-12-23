@@ -10,6 +10,9 @@ export type ComponentKey =
   | 'stats'
   | 'storage'
   | 'shutdown'
+  | 'scorecard'
+  | 'headroom'
+  | 'trends'
 
 export interface Explanation {
   title: string
@@ -175,5 +178,47 @@ export const explanations: Record<ComponentKey, Explanation> = {
     tryIt:
       'Press Stop and watch the four steps light up in order. The totals that remain are the final ones. Press Start for a fresh run.',
     source: 'src/PumpTelemetry/Program.cs',
+  },
+  scorecard: {
+    title: 'Alert scorecard',
+    what:
+      'A record of how well the alerting itself has worked since the host started. ' +
+      'A trend warning says a value is on course to pass its limit. The first two figures say how often that came true and how much notice it gave. ' +
+      'The others say how long an alert waited before someone acknowledged it, how many are waiting now, and how long a condition lasted before it cleared.',
+    why:
+      'An alert is only worth raising if it is right and someone acts on it. Counting alerts says neither. ' +
+      'A warning that is followed by its limit alert is a hit, and the time between the two is the notice it gave. ' +
+      'A warning that has seen no limit alert after 30 seconds is a miss. ' +
+      'This is worked out in the host by watching what the detector reports, so the detector knows nothing of it.',
+    tryIt:
+      'Start Bearing wear on a pump below and watch its vibration chart. A trend warning is marked first, then the critical alert, and the notice appears here. ' +
+      'Then acknowledge the alert on the Pipeline view and the time to acknowledge is counted.',
+    source: 'src/PumpTelemetry.Dashboard/Metrics/AlertInsights.cs',
+  },
+  headroom: {
+    title: 'Headroom',
+    what:
+      'For each pump, how far its last reading is from each critical limit, as a percentage of the limit. ' +
+      '100% is far away, 0% is at the limit. Pressure, vibration, and bearing temperature must stay under theirs. Flow must stay over its own.',
+    why:
+      'Four pumps with four measurements each are sixteen numbers in four different units. ' +
+      'Putting them all on one scale answers the question an operator actually has: which pump is closest to trouble, and on what?',
+    tryIt:
+      'Start Blocked discharge on a pump. Its pressure headroom shrinks as the pressure climbs, and that pump is called out as close before the alert is raised.',
+    source: 'ui/src/operations/headroom.ts',
+  },
+  trends: {
+    title: 'Trends',
+    what:
+      'Each measurement of each pump over time. The dashed lines are the limits the detector alerts on, and the marks along the top are the alerts it raised. ' +
+      'Move the pointer over a chart to read a value and its time.',
+    why:
+      'Earlier readings come from Postgres, thinned to about 240 points a pump so the answer stays small whatever the time span. ' +
+      'Each point keeps the worst value of its stretch of time and not the average, so a short spike is still there at the two hour span. ' +
+      'Readings that arrive while the page is open are added from the live stream. A gap in a line is time when the pump sent nothing.',
+    tryIt:
+      'Start Bearing wear and watch vibration and bearing temperature climb through the warning line toward the critical one. ' +
+      'Then start Dry run on another pump and watch its flow fall through its limit, which is the one limit drawn at the bottom.',
+    source: 'src/PumpTelemetry.Dashboard/Storage/TelemetryStore.cs',
   },
 }

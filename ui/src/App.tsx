@@ -12,6 +12,7 @@ import { ShutdownTimeline } from './components/ShutdownTimeline'
 import { StatsBar } from './components/StatsBar'
 import { StorageView } from './components/StorageView'
 import type { ComponentKey } from './explanations'
+import { OperationsView } from './operations/OperationsView'
 import { initialState, reduce } from './state'
 
 // Three.js is most of the page's weight, so it is fetched on its own and the panels do not wait for it.
@@ -26,10 +27,24 @@ function Flow({ pulse }: { pulse: number }) {
   )
 }
 
+type View = 'pipeline' | 'operations'
+
+/** The view is kept in the address, so a link can open either one and Back moves between them. */
+function viewFromAddress(): View {
+  return window.location.hash === '#operations' ? 'operations' : 'pipeline'
+}
+
 export default function App() {
   const [state, dispatch] = useReducer(reduce, initialState)
   const [explaining, setExplaining] = useState<ComponentKey | null>(null)
   const [selectedPump, setSelectedPump] = useState<string | null>(null)
+  const [view, setView] = useState<View>(viewFromAddress)
+
+  useEffect(() => {
+    const follow = () => setView(viewFromAddress())
+    window.addEventListener('hashchange', follow)
+    return () => window.removeEventListener('hashchange', follow)
+  }, [])
 
   useEffect(() => connect(dispatch), [])
   useEffect(() => watchStorage(dispatch), [])
@@ -43,6 +58,14 @@ export default function App() {
         <p className="muted">
           A live view of the real pipeline. Data flows from the pumps, through the channel and the consumer, to the alerts. Press “?” on any box to read what it does and why.
         </p>
+        <nav className="views" aria-label="Views">
+          <a href="#pipeline" aria-current={view === 'pipeline' ? 'page' : undefined}>
+            Pipeline
+          </a>
+          <a href="#operations" aria-current={view === 'operations' ? 'page' : undefined}>
+            Operations
+          </a>
+        </nav>
       </header>
 
       {!state.connected && (
@@ -60,90 +83,96 @@ export default function App() {
         </p>
       )}
 
-      <Panel title="Pump hall" explainKey="plant" onExplain={setExplaining}>
-        <Suspense fallback={<p className="muted plant-loading">Loading the 3D view.</p>}>
-          <PlantView
-            pumps={state.pumps}
-            activeAlerts={state.activeAlerts}
-            live={state.connected && state.running}
-            selected={selectedPump}
-            onSelect={setSelectedPump}
-          />
-        </Suspense>
-      </Panel>
-
-      <main className="pipeline">
-        <Panel title="Producers" explainKey="pumps" onExplain={setExplaining} className="producers">
-          {state.ingest === 'mqtt' && (
-            <p className="muted ingest-note">
-              These pumps run as a separate process. Their readings arrive through an MQTT broker.
-            </p>
-          )}
-          {state.pumps.map((pump) => (
-            <PumpCard
-              key={pump.deviceId}
-              pump={pump}
-              pressureThreshold={state.pressureThreshold}
-              running={state.running}
-              selected={pump.deviceId === selectedPump}
+      {view === 'operations' ? (
+        <OperationsView state={state} dispatch={dispatch} onExplain={setExplaining} />
+      ) : (
+        <>
+        <Panel title="Pump hall" explainKey="plant" onExplain={setExplaining}>
+          <Suspense fallback={<p className="muted plant-loading">Loading the 3D view.</p>}>
+            <PlantView
+              pumps={state.pumps}
+              activeAlerts={state.activeAlerts}
+              live={state.connected && state.running}
+              selected={selectedPump}
+              onSelect={setSelectedPump}
             />
-          ))}
-          <article className="pump-card tick-card">
-            <div className="pump-head">
-              <h3>Silence watchdog</h3>
-              <button type="button" className="explain-button" onClick={() => setExplaining('ticks')}>
-                ? <span className="visually-hidden">Explain the silence watchdog</span>
-              </button>
-            </div>
-            <p className="muted">Writes one tick a second. Each tick makes the detector check for quiet devices.</p>
-          </article>
+          </Suspense>
         </Panel>
 
-        <Flow pulse={state.handledCount} />
-
-        <div className="middle">
-          <Panel title="Channel" explainKey="channel" onExplain={setExplaining}>
-            <ChannelView depth={state.channelDepth} capacity={state.capacity} dropped={state.stats.readingsDropped} />
+        <main className="pipeline">
+          <Panel title="Producers" explainKey="pumps" onExplain={setExplaining} className="producers">
+            {state.ingest === 'mqtt' && (
+              <p className="muted ingest-note">
+                These pumps run as a separate process. Their readings arrive through an MQTT broker.
+              </p>
+            )}
+            {state.pumps.map((pump) => (
+              <PumpCard
+                key={pump.deviceId}
+                pump={pump}
+                pressureThreshold={state.pressureThreshold}
+                running={state.running}
+                selected={pump.deviceId === selectedPump}
+              />
+            ))}
+            <article className="pump-card tick-card">
+              <div className="pump-head">
+                <h3>Silence watchdog</h3>
+                <button type="button" className="explain-button" onClick={() => setExplaining('ticks')}>
+                  ? <span className="visually-hidden">Explain the silence watchdog</span>
+                </button>
+              </div>
+              <p className="muted">Writes one tick a second. Each tick makes the detector check for quiet devices.</p>
+            </article>
           </Panel>
-          <Panel title="Consumer" explainKey="consumer" onExplain={setExplaining}>
-            <ConsumerView lastHandled={state.lastHandled} consumerDelayMs={state.consumerDelayMs} />
+
+          <Flow pulse={state.handledCount} />
+
+          <div className="middle">
+            <Panel title="Channel" explainKey="channel" onExplain={setExplaining}>
+              <ChannelView depth={state.channelDepth} capacity={state.capacity} dropped={state.stats.readingsDropped} />
+            </Panel>
+            <Panel title="Consumer" explainKey="consumer" onExplain={setExplaining}>
+              <ConsumerView lastHandled={state.lastHandled} consumerDelayMs={state.consumerDelayMs} />
+            </Panel>
+          </div>
+
+          <Flow pulse={state.handledCount} />
+
+          <div className="right">
+            <Panel title="Detector state" explainKey="detector" onExplain={setExplaining}>
+              <DetectorTable devices={state.detector} silenceTimeoutSeconds={state.silenceTimeoutSeconds} />
+            </Panel>
+            <Panel title="Active alerts" explainKey="active" onExplain={setExplaining}>
+              <ActiveAlerts alerts={state.activeAlerts} />
+            </Panel>
+            <Panel title="Alerts" explainKey="alerts" onExplain={setExplaining} className="alerts-panel">
+              <AlertFeed alerts={state.alerts} />
+            </Panel>
+          </div>
+        </main>
+
+        <div className={storage === undefined ? 'bottom' : 'bottom bottom-with-storage'}>
+          <Panel title="Totals" explainKey="stats" onExplain={setExplaining}>
+            <StatsBar stats={state.stats} />
+          </Panel>
+          {storage !== undefined && (
+            <Panel title="Storage" explainKey="storage" onExplain={setExplaining}>
+              <StorageView storage={storage} />
+            </Panel>
+          )}
+          <Panel title="Shutdown order" explainKey="shutdown" onExplain={setExplaining}>
+            <ShutdownTimeline
+              running={state.running}
+              paused={state.consumerPaused}
+              connected={state.connected}
+              done={state.shutdownSteps}
+              failure={state.failure}
+            />
           </Panel>
         </div>
-
-        <Flow pulse={state.handledCount} />
-
-        <div className="right">
-          <Panel title="Detector state" explainKey="detector" onExplain={setExplaining}>
-            <DetectorTable devices={state.detector} silenceTimeoutSeconds={state.silenceTimeoutSeconds} />
-          </Panel>
-          <Panel title="Active alerts" explainKey="active" onExplain={setExplaining}>
-            <ActiveAlerts alerts={state.activeAlerts} />
-          </Panel>
-          <Panel title="Alerts" explainKey="alerts" onExplain={setExplaining} className="alerts-panel">
-            <AlertFeed alerts={state.alerts} />
-          </Panel>
-        </div>
-      </main>
-
-      <div className={storage === undefined ? 'bottom' : 'bottom bottom-with-storage'}>
-        <Panel title="Totals" explainKey="stats" onExplain={setExplaining}>
-          <StatsBar stats={state.stats} />
-        </Panel>
-        {storage !== undefined && (
-          <Panel title="Storage" explainKey="storage" onExplain={setExplaining}>
-            <StorageView storage={storage} />
-          </Panel>
-        )}
-        <Panel title="Shutdown order" explainKey="shutdown" onExplain={setExplaining}>
-          <ShutdownTimeline
-            running={state.running}
-            paused={state.consumerPaused}
-            connected={state.connected}
-            done={state.shutdownSteps}
-            failure={state.failure}
-          />
-        </Panel>
-      </div>
+        </>
+      )}
 
       {explaining !== null && <ExplainPanel explainKey={explaining} onClose={() => setExplaining(null)} />}
     </div>

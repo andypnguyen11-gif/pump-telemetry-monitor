@@ -1,9 +1,13 @@
+import { sameAlert } from './alerts'
 import type {
   ActiveAlertDto,
   AlertDto,
   DashboardEvent,
   DeviceDto,
   DeviceInfo,
+  HistoryDto,
+  InsightsDto,
+  Limits,
   MessageHandled,
   ReadingDto,
   ServerState,
@@ -11,6 +15,7 @@ import type {
   StatsDto,
   StorageDto,
 } from './events'
+import { DEFAULT_RANGE, emptyHistory, withAlerts, withRange, withReading as historyWithReading, withStored, type History } from './operations/history'
 
 export const PRESSURE_HISTORY = 30
 export const ALERT_HISTORY = 100
@@ -62,6 +67,12 @@ export interface ScreenState {
   demo: boolean
   /** What the host last said about its database. Undefined until the first answer. */
   storage?: StorageDto
+  /** The limits the detector alerts on. All zero until the host has answered. */
+  limits: Limits
+  /** How the alerting has done since the host started. Undefined until the first answer. */
+  insights?: InsightsDto
+  /** What the trend charts draw. */
+  history: History
 }
 
 export type Action =
@@ -69,6 +80,9 @@ export type Action =
   | { type: 'disconnected' }
   | { type: 'alert-history'; alerts: AlertDto[] }
   | { type: 'storage'; storage: StorageDto }
+  | { type: 'insights'; insights: InsightsDto }
+  | { type: 'history-range'; minutes: number }
+  | { type: 'history-loaded'; minutes: number; history: HistoryDto }
   | DashboardEvent
 
 const zeroStats: StatsDto = { readingsProcessed: 0, alertsRaised: 0, readingsDropped: 0, messagesFailed: 0 }
@@ -91,6 +105,15 @@ export const initialState: ScreenState = {
   shutdownSteps: [],
   ingest: 'simulator',
   demo: false,
+  limits: {
+    pressure: 0,
+    vibrationWarning: 0,
+    vibrationCritical: 0,
+    temperatureWarning: 0,
+    temperatureCritical: 0,
+    flowLow: 0,
+  },
+  history: emptyHistory(DEFAULT_RANGE),
 }
 
 interface Settings {
@@ -115,9 +138,17 @@ function freshScreen(connected: boolean, running: boolean, settings: Settings): 
   }
 }
 
-/** The database outlives a run, so what is known about it carries over when the rest of the screen is reset. */
-function keepStorage(state: ScreenState): Pick<ScreenState, 'storage'> | object {
-  return state.storage === undefined ? {} : { storage: state.storage }
+/**
+ * What carries over when the rest of the screen is reset for a new run. The database, the alerting's
+ * record, and the charts' history all outlive a run, and the limits are fixed for as long as the host runs.
+ */
+function keepAcrossRuns(state: ScreenState): Partial<ScreenState> {
+  return {
+    limits: state.limits,
+    history: state.history,
+    ...(state.storage === undefined ? {} : { storage: state.storage }),
+    ...(state.insights === undefined ? {} : { insights: state.insights }),
+  }
 }
 
 function withReading(pumps: PumpState[], reading: ReadingDto): PumpState[] {
@@ -155,6 +186,10 @@ function handled(state: ScreenState, event: MessageHandled): ScreenState {
       ALERT_HISTORY,
     ),
     pumps: event.reading === null ? state.pumps : withReading(state.pumps, event.reading),
+    history: withAlerts(
+      event.reading === null ? state.history : historyWithReading(state.history, event.reading),
+      event.alerts,
+    ),
   }
 }
 
@@ -166,17 +201,6 @@ function withPressure(alert: AlertDto, reading: ReadingDto | null): ScreenAlert 
 function pressureIn(detail: string): number | undefined {
   const match = /^pressure (\d+(?:\.\d+)?) psi/.exec(detail)
   return match === null ? undefined : Number(match[1])
-}
-
-function sameAlert(a: AlertDto, b: AlertDto): boolean {
-  // The database keeps a time to the microsecond and the live event carries a little more, so the two
-  // spellings of one moment differ. Compared as dates they agree.
-  return (
-    a.type === b.type &&
-    a.deviceId === b.deviceId &&
-    a.detail === b.detail &&
-    Date.parse(a.timestamp) === Date.parse(b.timestamp)
-  )
 }
 
 /**
@@ -217,7 +241,8 @@ export function reduce(state: ScreenState, action: Action): ScreenState {
         activeAlerts: action.state.activeAlerts,
         ingest: action.state.ingest,
         demo: action.state.demo,
-        ...keepStorage(state),
+        ...keepAcrossRuns(state),
+        limits: action.state.limits,
       }
     case 'disconnected':
       return { ...state, connected: false }
@@ -225,8 +250,14 @@ export function reduce(state: ScreenState, action: Action): ScreenState {
       return withHistory(state, action.alerts)
     case 'storage':
       return { ...state, storage: action.storage }
+    case 'insights':
+      return { ...state, insights: action.insights }
+    case 'history-range':
+      return { ...state, history: withRange(state.history, action.minutes) }
+    case 'history-loaded':
+      return { ...state, history: withStored(state.history, action.minutes, action.history) }
     case 'run-started':
-      return { ...freshScreen(state.connected, true, action), ingest: state.ingest, demo: state.demo, ...keepStorage(state) }
+      return { ...freshScreen(state.connected, true, action), ingest: state.ingest, demo: state.demo, ...keepAcrossRuns(state) }
     case 'message-handled':
       return handled(state, action)
     case 'reading-dropped':

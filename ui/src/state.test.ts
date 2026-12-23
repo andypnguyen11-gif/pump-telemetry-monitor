@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import type { ActiveAlertDto, AlertDto, DashboardEvent, MessageHandled, ServerState, StatsDto, StorageDto } from './events'
+import type { ActiveAlertDto, AlertDto, DashboardEvent, InsightsDto, Limits, MessageHandled, ServerState, StatsDto, StorageDto } from './events'
+import { emptyHistory } from './operations/history'
 import {
   ALERT_HISTORY,
   PRESSURE_HISTORY,
@@ -10,6 +11,15 @@ import {
   type Action,
   type ScreenState,
 } from './state'
+
+const limits: Limits = {
+  pressure: 100,
+  vibrationWarning: 2.8,
+  vibrationCritical: 7.1,
+  temperatureWarning: 80,
+  temperatureCritical: 95,
+  flowLow: 150,
+}
 
 const serverState: ServerState = {
   running: true,
@@ -27,6 +37,7 @@ const serverState: ServerState = {
   ingest: 'simulator',
   demo: false,
   activeAlerts: [],
+  limits,
 }
 
 const zeroStats: StatsDto = { readingsProcessed: 0, alertsRaised: 0, readingsDropped: 0, messagesFailed: 0 }
@@ -91,15 +102,18 @@ describe('reduce', () => {
       shutdownSteps: [],
       ingest: 'simulator',
       demo: false,
+      limits,
+      history: emptyHistory(5),
     })
   })
 
-  it('loading server state clears everything from the previous run', () => {
+  it('loading server state clears everything from the previous run except the charts', () => {
     let state = reduce(loaded, reading({ alerts: [alert('a')] }))
     state = reduce(state, { type: 'shutdown-step', step: 'cancelRequested' })
     state = reduce(state, { type: 'run-stopped', stats: null, failure: 'it broke' })
 
-    expect(reduce(state, { type: 'server-state', state: serverState })).toEqual(loaded)
+    expect(reduce(state, { type: 'server-state', state: serverState })).toEqual({ ...loaded, history: state.history })
+    expect(state.history.series['pump-1']).toHaveLength(1)
   })
 
   it('a reading updates its pump and appends its pressure', () => {
@@ -268,8 +282,8 @@ describe('reduce', () => {
   })
 
   it('run started resets the screen and marks it running', () => {
-    let state = reduce(loaded, reading({ alerts: [alert('a')] }))
-    state = reduce(state, { type: 'run-stopped', stats: null, failure: 'it broke' })
+    const beforeRestart = reduce(loaded, reading({ alerts: [alert('a')] }))
+    let state = reduce(beforeRestart, { type: 'run-stopped', stats: null, failure: 'it broke' })
 
     state = reduce(state, {
       type: 'run-started',
@@ -287,6 +301,8 @@ describe('reduce', () => {
       capacity: 10,
       consumerDelayMs: 200,
       pumps: [{ deviceId: 'pump-1', name: 'Intake A', pressures: [] }],
+      // The charts span runs, so the reading and the alert from before the restart are still on them.
+      history: beforeRestart.history,
     })
   })
 
@@ -466,5 +482,78 @@ describe('isSeverePressure', () => {
 
   it('an alert with no pressure is not severe', () => {
     expect(isSeverePressure({ ...alert('late'), type: 'outOfOrder' })).toBe(false)
+  })
+})
+
+describe('insights and chart history', () => {
+  const insights: InsightsDto = {
+    trendHits: 1,
+    trendMisses: 0,
+    trendPending: 0,
+    averageLeadSeconds: 8,
+    lastLeadSeconds: 8,
+    acknowledged: 0,
+    averageAcknowledgeSeconds: null,
+    unacknowledgedCritical: 1,
+    unacknowledgedWarning: 0,
+    conditionsEnded: 0,
+    averageConditionSeconds: null,
+  }
+
+  it('keeps the last answer about the alerting, and keeps it when a new run resets the screen', () => {
+    let state = reduce(connected(), { type: 'insights', insights })
+    state = reduce(state, {
+      type: 'run-started',
+      devices: [{ deviceId: 'pump-1', name: 'Intake A' }],
+      pressureThreshold: 100,
+      silenceTimeoutSeconds: 5,
+      capacity: 50,
+      consumerDelayMs: 0,
+    })
+
+    expect(state.insights).toEqual(insights)
+    expect(state.limits).toEqual(limits)
+  })
+
+  it('a handled reading and its alerts are added to the charts', () => {
+    const raised = alert('pressure 130.0 psi is above 100.0')
+
+    const state = reduce(connected(), reading({ pressure: 130, alerts: [raised] }))
+
+    expect(state.history.series).toEqual({
+      'pump-1': [{ t: Date.parse('2026-01-01T00:00:00Z'), pressure: 130, temperature: 40, flow: 400, vibration: 1 }],
+    })
+    expect(state.history.alerts).toEqual([raised])
+  })
+
+  it('a tick adds nothing to the charts', () => {
+    const before = connected()
+
+    const state = reduce(before, { ...reading(), kind: 'tick', reading: null })
+
+    expect(state.history).toBe(before.history)
+  })
+
+  it('choosing a time span changes the span and the size of a point', () => {
+    const state = reduce(connected(), { type: 'history-range', minutes: 120 })
+
+    expect([state.history.minutes, state.history.bucketSeconds]).toEqual([120, 30])
+  })
+
+  it('stored history is merged in when it arrives', () => {
+    const t = Date.parse('2026-01-01T00:00:00Z')
+
+    const state = reduce(connected(), {
+      type: 'history-loaded',
+      minutes: 5,
+      history: {
+        stored: true,
+        bucketSeconds: 2,
+        series: [{ deviceId: 'pump-1', points: [{ t, pressure: 71, temperature: 40, flow: 400, vibration: 1 }] }],
+        alerts: [],
+      },
+    })
+
+    expect(state.history.series['pump-1']).toEqual([{ t, pressure: 71, temperature: 40, flow: 400, vibration: 1 }])
   })
 })

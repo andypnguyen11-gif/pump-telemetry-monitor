@@ -1,4 +1,4 @@
-import type { AlertDto, DashboardEvent, ServerState, StorageDto } from './events'
+import type { AlertDto, DashboardEvent, HistoryDto, InsightsDto, ServerState, StorageDto } from './events'
 import type { Action } from './state'
 
 const RETRY_MS = 2000
@@ -75,6 +75,47 @@ export function watchStorage(dispatch: (action: Action) => void): () => void {
   void ask()
   const timer = setInterval(() => void ask(), STORAGE_POLL_MS)
   return () => clearInterval(timer)
+}
+
+/** Asks the host how the alerting has done, every few seconds. Returns a function that stops asking. */
+export function watchInsights(dispatch: (action: Action) => void): () => void {
+  const ask = async () => {
+    try {
+      const response = await fetch('/api/insights')
+      if (response.ok) {
+        dispatch({ type: 'insights', insights: (await response.json()) as InsightsDto })
+      }
+    } catch {
+      // The event stream's error handler reports a host that has gone away.
+    }
+  }
+
+  void ask()
+  const timer = setInterval(() => void ask(), STORAGE_POLL_MS)
+  return () => clearInterval(timer)
+}
+
+/**
+ * Loads the stored readings and alerts of the last while, which is where the trend charts start from.
+ * Returns a function that drops the answer if it has not arrived yet, for when the range changes again.
+ */
+export function loadHistory(minutes: number, dispatch: (action: Action) => void): () => void {
+  let dropped = false
+
+  void (async () => {
+    try {
+      const response = await fetch(`/api/history?minutes=${minutes}`)
+      if (response.ok && !dropped) {
+        dispatch({ type: 'history-loaded', minutes, history: (await response.json()) as HistoryDto })
+      }
+    } catch {
+      // Without an answer the charts carry on with what the live stream gives them.
+    }
+  })()
+
+  return () => {
+    dropped = true
+  }
 }
 
 /** Sends a control request. Resolves to null when it worked, or to a short reason when it did not. */
