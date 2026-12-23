@@ -14,6 +14,8 @@ A telemetry monitor for four pumps. It raises an alert when a reading looks abno
 
 ![The live page: the pump hall in 3D at the top, then the pumps on the left, the channel and consumer in the middle, detector state and alerts on the right](docs/images/dashboard.png)
 
+![The Operations view: the alert scorecard, each pump's headroom to its limits, and a chart of every measurement with its limits drawn across it](docs/images/operations.png)
+
 It started as a small console app whose interesting part is the concurrency: several producers, one bounded channel, one consumer, and a clean shutdown. That core is still here and still has no database, network, or settings. Around it is a host that turns it into a deployed service, added without changing how the core works.
 
 ## What is in here
@@ -23,9 +25,9 @@ It started as a small console app whose interesting part is the concurrency: sev
 | **Core** (`src/PumpTelemetry`) | The pipeline: simulated pumps, a bounded channel, a single consumer, the alert detector. Runs by itself as a console app |
 | **Pump model** (`src/PumpTelemetry/Simulation`) | Each pump reports pressure, flow, vibration, bearing temperature, and motor current from a small model of a centrifugal pump, and can be given a machine fault that unfolds over time |
 | **Host** (`src/PumpTelemetry.Dashboard`) | Runs the same pipeline behind a web server, streams what it does to a browser, and plugs in everything below |
-| **Page** (`ui/`) | A React page that shows the pipeline working, with controls to inject faults, slow or pause the consumer, and stop the run. At the top is the pump hall in 3D (Three.js), where each pump is moved by its own readings |
+| **Page** (`ui/`) | A React page with two views. **Pipeline** shows the pipeline working, with controls to inject faults, slow or pause the consumer, and stop the run, under the pump hall in 3D (Three.js), where each pump is moved by its own readings. **Operations** shows the pumps and the alerting over time: a chart of every measurement with its limits and alerts, how close each pump is to a limit, and a scorecard of how well the alerts did |
 | **Storage** | Readings and alerts in Postgres, written in batches from a queue of its own so the database can never slow an alert |
-| **Metrics** | OpenTelemetry metrics sent to Prometheus, with a Grafana dashboard |
+| **Metrics** | OpenTelemetry metrics sent to Prometheus, with a Grafana dashboard. Three kinds: how the pipeline is keeping up, what the pumps are reading, and how well the alerting works (did a trend warning come true, how much notice did it give, how long did an alert wait for an operator) |
 | **MQTT ingest** (`src/PumpTelemetry.Mqtt`, `src/PumpTelemetry.Devices`) | The pumps as a separate process that publishes through a broker, the way field devices report |
 | **Load test** (`src/PumpTelemetry.LoadTest`) | Drives the real pipeline and measures it. See [docs/performance.md](docs/performance.md) |
 | **CI** | GitHub Actions builds, checks formatting, runs every test, and builds the container images on each pull request |
@@ -34,7 +36,7 @@ Some numbers, from one machine ([how they were measured](docs/performance.md)):
 
 - The single consumer handles about **500,000 readings a second** with 0.1% dropped and a 99th percentile wait of **1 ms**
 - Postgres storage keeps up to about **50,000 rows a second** with nothing lost
-- **367 automated tests**: 267 unit tests that never sleep, 14 integration tests against a real Postgres and a real MQTT broker, and 86 for the page
+- **485 automated tests**: 312 unit tests that never sleep, 17 integration tests against a real Postgres and a real MQTT broker, and 156 for the page. Six more drive the real page in a browser
 
 ## Run it
 
@@ -84,6 +86,7 @@ Times are UTC. The devices carry plant tags: `P-101A` and `P-101B` are the raw w
 dotnet test                              # all of them; the integration tests need Docker running
 dotnet test tests/PumpTelemetry.Tests    # only the ones that need no Docker
 cd ui && npm install && npm test         # the page
+cd ui && npm run e2e                     # the page in a real browser, against a running host
 ```
 
 ## How the host extends the core
@@ -92,7 +95,7 @@ The core exposes three hooks, and everything the host adds goes through one of t
 
 | Hook | What plugs into it |
 |---|---|
-| `IPipelineObserver` (told about each handled message) | The browser event stream, the storage writer, the metrics |
+| `IPipelineObserver` (told about each handled message) | The browser event stream, the storage writer, the metrics, the alert scorecard |
 | `TelemetryProducer` (anything that writes readings to the channel) | The simulators, or the MQTT subscriber |
 | `IAlertSink` (where alerts are written) | The console, or a list in tests |
 
@@ -175,7 +178,7 @@ A real fault of this kind takes hours to weeks. Here each one is squeezed into u
 
 ## Tests
 
-267 unit tests run in about a second, and none of them sleeps to wait for a result. 14 integration tests run the SQL against a real Postgres and the MQTT code against a real broker, both started by Testcontainers. 86 more cover the page's state logic and the rules that turn a reading into what the 3D view draws.
+312 unit tests run in about a second, and none of them sleeps to wait for a result. 17 integration tests run the SQL against a real Postgres and the MQTT code against a real broker, both started by Testcontainers. 156 more cover the page's state logic, the rules that turn a reading into what the 3D view draws, and the arithmetic behind the trend charts. Six browser tests (Playwright) drive the real page against a running host, including the public demo.
 
 - **Detector:** pressure boundaries, ordering, duplicates, gaps, independent devices, silence, a consumer that falls behind, and alert text that stays the same under a different culture. Each limit alert at its boundary, its clear margin, and its escalation. The trend warning's exact projection, and the cases that must not raise one: a steady value, a single spike, and a pump restarting.
 - **Machine faults end to end:** each fault runs from a seeded simulator through the detector and must raise one exact sequence of alerts, and a healthy pump must raise none in 5,000 readings. Silence tests use `FakeTimeProvider` to move the clock, and a small test clock to step the time of day on its own.
@@ -188,7 +191,10 @@ A real fault of this kind takes hours to weeks. Here each one is squeezed into u
   - A failing message is counted and the loop continues.
   - An alert that cannot be written does not lose the other alerts from the same message.
 - **Host:** acknowledging an alert and forgetting that when it clears; the storage writer's batching, retries, and drops, with a delegate standing in for the database; the metrics, read back through a `MeterListener`; settings; the demo guard at each time boundary; and the real web host started on a free port.
-- **Integration:** round trips, duplicate and overlapping batches, retention, an unreachable database, readings and fault requests through a real broker, and a bad payload being skipped.
+- **Alerting metrics:** a trend warning that comes true, one that does not, the exact notice it gave, the time to acknowledge, and how long a condition lasted, each with one exact answer. One test runs the real detector to check the two agree on which warning belongs to which alert.
+- **Trend charts:** thinning readings into points that keep the worst value, merging stored history with live readings, gaps in a line, and the scales.
+- **Browser:** both views open, every pump has its charts, a time span can be chosen, a chart reads out a value, and a bearing fault ends up warned of, alerted on, marked on its chart, and counted in the scorecard. `cd ui && npm run e2e` runs them against a local host, and `BASE_URL=https://... npm run e2e` against a deployed one.
+- **Integration:** round trips, the history query, duplicate and overlapping batches, retention, an unreachable database, readings and fault requests through a real broker, and a bad payload being skipped.
 - **Whole app:** cancelling shuts everything down cleanly and returns the totals, and a producer or a consumer that fails stops the app and surfaces the error.
 
 ## Scaling
@@ -197,19 +203,14 @@ One consumer is plenty for this load, and for far more. Measured on one machine,
 
 To go further, partition by device id: one channel and one detector per partition. Each device's order is preserved and the detector stays lock free.
 
-## How AI tools were used
+## Design decisions
 
-This project was built with Claude Code, guided by the rules in `CLAUDE.md`.
+Built with Claude Code, guided by the rules in `CLAUDE.md`. These are the choices that shaped it, including the ones that were turned down.
 
-- **Planning.** The requirements, architecture, and task list were drafted with the assistant before any code was written. A second assistant session reviewed that plan independently, and the two reviews were compared before decisions were made.
-- **Building.** Each task group in `Tasks.md` was built on its own branch and merged through a pull request once CI passed. Tests were written first or alongside the code.
-- **Measuring.** The load test was written to get real numbers, and its first run exposed a bottleneck in the storage writer that the unit tests had not. The fix began with a failing test.
-- **Reviewing.** A separate assistant session with no knowledge of how the code was written reviewed the finished code. It confirmed the shutdown path and found one real weakness: a device task that failed would go unnoticed until Ctrl+C. That was fixed with a failing test first. A later review pass found two more: one alert that could not be written lost the other alerts from the same message, and silence was measured with the time of day, which can jump. Both were fixed the same way.
-- **What was rejected or changed along the way:**
-  - A first draft of the context file assumed a production system with a database, a message broker, authentication, and layered services. It was thrown away and rewritten for a single-process app.
-  - A suggestion to make producers wait when the channel is full (`Wait` mode) was rejected, because the goal is that a slow consumer never stalls a device.
-  - A planned test that asserted "all 5,000 readings processed" against a 1,000 slot drop-oldest channel would have failed intermittently. It was replaced by two tests with exact expected results.
-  - A counter for sequence gaps that nothing read was removed.
-  - A fake delay source for the simulator loop was replaced by pulling the logic into two methods that never wait.
-  - The test template's unused code coverage package was removed.
-- **Guardrails that mattered.** The context file tells the assistant not to add locks, `ConcurrentDictionary`, `Task.Run` wrappers, a dependency injection container, or extra interfaces, because the single-consumer design makes them unnecessary.
+- **Producers never wait.** Making producers wait when the channel is full (`Wait` mode) was rejected, because a slow consumer must never stall a device. The channel drops its oldest reading and counts it.
+- **Measure, then trust.** The load test was written to get real numbers, and its first run exposed a bottleneck in the storage writer that the unit tests had not. The fix began with a failing test.
+- **Review with fresh eyes.** Reviews of the finished code by someone with no knowledge of how it was written found three real weaknesses: a device task that failed went unnoticed until Ctrl+C, one alert that could not be written lost the other alerts from the same message, and silence was measured with the time of day, which can jump. Each was fixed starting from a failing test.
+- **Exact tests over plausible ones.** A test that asserted "all 5,000 readings processed" against a 1,000 slot drop-oldest channel would have failed now and then. It became two tests with exact expected results.
+- **No code without a reader.** A counter for sequence gaps that nothing read was removed, and so was an unused code coverage package.
+- **Logic that never waits.** A fake delay source for the simulator loop was replaced by pulling the logic into methods that never wait, which tests call directly.
+- **The host is where the outside world lives.** A database, a broker, metrics, and a web page were all added without changing the channel, the consumer, or the detector. The core still has no locks, no `ConcurrentDictionary`, no `Task.Run` wrappers, no dependency injection container, and no interface without a reason.

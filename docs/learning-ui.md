@@ -30,6 +30,10 @@ The console app is unchanged and still runs by itself: `dotnet run --project src
 
 ## What is on the page
 
+The page has two views, chosen at the top. **Pipeline** follows one message at a time through the app. **Operations** shows how the pumps and the alerting have been doing over time. The address says which is open (`#operations`), so either can be linked to.
+
+### Pipeline
+
 Data flows from the pumps, through the channel and the consumer, to the alerts. On a wide screen that is left to right; on a narrow one the boxes stack in the same order.
 
 | Box | What it shows |
@@ -46,6 +50,24 @@ Data flows from the pumps, through the channel and the consumer, to the alerts. 
 | Shutdown order | The four steps of stopping, lit as they happen, with Stop, Pause, and Start. |
 
 Every box has a "?" button. It opens a short note on what the component does, why it is built that way, something to try, and which source file to read.
+
+### Operations
+
+| Box | What it shows |
+|---|---|
+| Alert scorecard | How well the alerting has worked since the host started: how many trend warnings came true, how much notice they gave, how long alerts waited to be acknowledged, how many are waiting now, and how long a condition lasted. |
+| Headroom | For each pump, how far each measurement is from its critical limit as a percentage of the limit, and which one is closest. A pump under 15% is marked close, and one at or past a limit is marked past. |
+| Trends | A chart of pressure, vibration, bearing temperature, and flow for each pump over the last 5 minutes, 30 minutes, or 2 hours. The dashed lines are the limits and the marks along the top are the alerts. Point at a chart to read a value and its time. Each pump has its machine fault buttons here too. |
+
+How the charts get their data:
+
+- **Earlier readings come from Postgres**, through `GET /api/history`. The database thins them to about 240 points a pump, so the answer is the same size at any time span.
+- **A point is the worst value of its stretch of time, not the average:** the highest pressure, temperature, and vibration and the lowest flow. A one reading spike is still there at the two hour span.
+- **Live readings are added from the event stream** the page already has, into the same stretches. With no database the charts simply start when the page was opened.
+- **A gap in a line is real.** A pump that sent nothing leaves a hole, not a straight stroke across time nobody measured.
+- **The charts are hand drawn SVG.** There is no chart library. The arithmetic is in `ui/src/operations` (`history.ts`, `chart.ts`, `headroom.ts`), which is pure and tested, and the components only draw.
+
+The scorecard is worked out in the host by `AlertInsights`, which watches what the detector reports. A trend warning followed by its critical alert is a hit, and the time between them is the notice it gave. A warning with no such alert after 30 seconds is a miss.
 
 ## The public demo
 
@@ -126,8 +148,11 @@ The app needed a few additions so something outside it could watch and poke it. 
 ## Tests
 
 ```bash
-dotnet test tests/PumpTelemetry.Tests   # 267 tests: the app, the hooks, the broadcaster, the session
-cd ui && npm test                       # 86 tests: the screen state reducer, the explanation text, and what the 3D view draws
+dotnet test tests/PumpTelemetry.Tests   # 312 tests: the app, the hooks, the broadcaster, the session, the metrics
+cd ui && npm test                       # 156 tests: the screen state reducer, the explanation text, what the 3D view draws, and the trend charts
+cd ui && npm run e2e                    # 6 browser tests against a running host (Playwright)
 ```
+
+The browser tests use the dev server at `http://localhost:5173` unless `BASE_URL` names another page, such as the public demo. The first time, run `npx playwright install chromium`.
 
 None of the C# tests waits in real time. The HTTP endpoints have no tests of their own: they are thin wrappers over `MonitorSession`, which does.

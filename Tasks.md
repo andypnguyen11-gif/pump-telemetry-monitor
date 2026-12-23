@@ -51,16 +51,16 @@ pump-telemetry-monitor/
 
 ## PR overview
 
-- [x] PR 1: Project scaffold (10 min)
-- [x] PR 2: Models and reading-based alerts (45 min)
-- [x] PR 3: Silence detection with an injectable clock (30 min)
-- [x] PR 4: Device simulator with fault injection (30 min)
-- [x] PR 5: Channel pipeline, watchdog, and pipeline tests (45 min)
-- [x] PR 6: Program wiring, console output, and graceful shutdown (30 min)
-- [x] PR 7: README and cleanup (30 min)
-- [x] PR 8: Review fixes (30 min)
-- [x] PR 9: Second review fixes (20 min)
-- [x] PR 10: Silence measured between receive stamps (30 min)
+- [x] PR 1: Project scaffold
+- [x] PR 2: Models and reading-based alerts
+- [x] PR 3: Silence detection with an injectable clock
+- [x] PR 4: Device simulator with fault injection
+- [x] PR 5: Channel pipeline, watchdog, and pipeline tests
+- [x] PR 6: Program wiring, console output, and graceful shutdown
+- [x] PR 7: README and cleanup
+- [x] PR 8: Review fixes
+- [x] PR 9: Second review fixes
+- [x] PR 10: Silence measured between receive stamps
 
 Beyond the core (each is described under "Beyond the core" at the end):
 
@@ -73,12 +73,14 @@ Beyond the core (each is described under "Beyond the core" at the end):
 - [x] PR 17: Load test and performance numbers
 - [x] PR 18: Demo mode and narrow screen layout
 - [x] PR 19: Railway deployment and documentation
-
-Estimated total: 5 hours.
+- [x] PR 20: Pump model, machine faults, and plant tags
+- [x] PR 21: Alert severity, limit alerts, trend warnings, and acknowledge
+- [x] PR 22: The plant in 3D
+- [x] PR 23: Operations view and the metrics behind it
 
 ## PR 1: Project scaffold
 
-Branch: `chore/scaffold` · Estimate: 10 min
+Branch: `chore/scaffold`
 
 Goal: an empty solution that builds and runs one placeholder test, so every later PR has a green baseline.
 
@@ -101,7 +103,7 @@ Done when: `dotnet build` and `dotnet test` both succeed from a fresh clone.
 
 ## PR 2: Models and reading-based alerts
 
-Branch: `feat/alert-detector` · Estimate: 45 min
+Branch: `feat/alert-detector`
 
 Goal: the core rules for pressure and ordering, as a plain synchronous class with no concurrency.
 
@@ -138,7 +140,7 @@ Done when: all detector tests pass and the detector has no reference to tasks, c
 
 ## PR 3: Silence detection with an injectable clock
 
-Branch: `feat/silence-detection` · Estimate: 30 min
+Branch: `feat/silence-detection`
 
 Goal: detect a device that has stopped sending, tested with a fake clock so no test waits in real time.
 
@@ -167,7 +169,7 @@ Done when: silence tests pass with zero real delays.
 
 ## PR 4: Device simulator with fault injection
 
-Branch: `feat/device-simulator` · Estimate: 30 min
+Branch: `feat/device-simulator`
 
 Goal: simulated devices that emit readings on their own schedule and can misbehave on demand.
 
@@ -195,7 +197,7 @@ Done when: simulator tests pass and a simulator can be cancelled without throwin
 
 ## PR 5: Channel pipeline, watchdog, and pipeline tests
 
-Branch: `feat/pipeline` · Estimate: 45 min
+Branch: `feat/pipeline`
 
 Goal: connect producers to the detector through one channel and one consumer, and prove it under parallel load.
 
@@ -231,7 +233,7 @@ Done when: pipeline tests pass 20 runs in a row.
 
 ## PR 6: Program wiring, console output, and graceful shutdown
 
-Branch: `feat/console-app` · Estimate: 30 min
+Branch: `feat/console-app`
 
 Goal: a runnable demo that shows all three alerts within about 30 seconds and exits cleanly on Ctrl+C.
 
@@ -255,7 +257,7 @@ Done when: the manual check passes twice in a row with the same output shape.
 
 ## PR 7: README and cleanup
 
-Branch: `docs/readme` · Estimate: 30 min
+Branch: `docs/readme`
 
 Goal: a repository that a new reader can understand and run in a few minutes.
 
@@ -266,7 +268,7 @@ Goal: a repository that a new reader can understand and run in a few minutes.
   - [x] Concurrency approach: why one consumer, why a bounded channel with DropOldest, why ticks go through the channel, shutdown order
   - [x] Behavior decisions: highest sequence seen, duplicates, gaps, one silence alert per episode
   - [x] Known limitations: a device that never sends is not tracked; readings can be dropped under sustained overload and are counted
-  - [x] How AI tools were used: what was generated, what was rejected or rewritten and why
+  - [x] Design decisions: what was chosen, what was rejected, and why
   - [x] How it would scale: partition by DeviceId
 - [x] Bring the AI context file and architecture notes in line with the final code
   - Edit: `CLAUDE.md`
@@ -284,7 +286,7 @@ Done when: the fresh clone check passes and every box above is ticked.
 
 ## PR 8: Review fixes
 
-Branch: `fix/alert-delivery-and-silence-clock` · Estimate: 30 min
+Branch: `fix/alert-delivery-and-silence-clock`
 
 Goal: fix two weaknesses found by a review of the finished code, each starting with a failing test.
 
@@ -306,7 +308,7 @@ Done when: the three new tests pass and every earlier test still passes unchange
 
 ## PR 9: Second review fixes
 
-Branch: `fix/invariant-alert-text-and-consumer-failure` · Estimate: 20 min
+Branch: `fix/invariant-alert-text-and-consumer-failure`
 
 Goal: fix two edge cases found by a second review, each starting with a failing test.
 
@@ -327,7 +329,7 @@ Done when: the three new tests pass and every earlier test still passes unchange
 
 ## PR 10: Silence measured between receive stamps
 
-Branch: `fix/silence-from-receive-time` · Estimate: 30 min
+Branch: `fix/silence-from-receive-time`
 
 Goal: a consumer that falls behind, for example while console output is paused, can no longer raise a false silence alert or hide a real one.
 
@@ -355,7 +357,7 @@ Done when: the new tests pass and every earlier test still passes.
 
 ## Beyond the core
 
-PRs 1 to 10 built the core console app, and the estimate above covers only those. The PRs below turned it into a deployed service. The file structure at the top of this document describes the core only; `README.md` and `Architecture.md` describe the whole.
+PRs 1 to 10 built the core console app. The PRs below turned it into a deployed service. The file structure at the top of this document describes the core only; `README.md` and `Architecture.md` describe the whole.
 
 One rule held for all of them: the core keeps its rule of no database, network, or settings, and everything new is an adapter in a host project.
 
@@ -372,6 +374,7 @@ One rule held for all of them: the core keeps its rule of no database, network, 
 - [x] **PR 20: Pump model, machine faults, and plant tags.** `Simulation/PumpModel` and `PumpSpec`. A reading gains flow, vibration, and motor current. Four machine faults (bearing wear, cavitation, blocked discharge, dry run) are requested like a spike and unfold over time. The devices are renamed to plant tags with display names. The MQTT payload, the `readings` table, the host's events, and the pump cards carry the new values. Design: `docs/superpowers/specs/2026-12-22-realistic-plant-design.md`.
 - [x] **PR 21: Alert severity, limit alerts, trend warnings, and acknowledge.** `Alert` gains a severity. `Alerts/LimitState` and `Alerts/Trend` give the detector three limit alerts that behave as states (`VibrationHigh`, `TemperatureHigh`, `FlowLow`) and a `TrendWarning` for a value on course to pass its limit. `AlertDetector.ActiveAlerts` reports what holds now, and the host's `AlertAcknowledgements` and `POST /api/alerts/{deviceId}/{type}/ack` let an operator acknowledge it. The `alerts` table gains `severity`, and the page gains an Active alerts panel.
 - [x] **PR 22: The plant in 3D.** `ui/src/plant`: `visuals.ts` (pure, tested) turns a reading and the active alerts into what to draw, `PlantScene.ts` draws it with Three.js, and `PlantView.tsx` puts it at the top of the page as a lazy chunk. Honors reduced motion and falls back to a note without WebGL.
+- [x] **PR 23: Operations view and the metrics behind it.** `Metrics/PlantMetrics` (each pump's last reading and its headroom as gauges) and `Metrics/AlertInsights` (whether a trend warning came true and how much notice it gave, time to acknowledge, how long a condition lasted). `GET /api/insights`, `GET /api/history` (stored readings thinned to about 240 points a pump, keeping the worst value of each stretch), and the detector's limits in `GET /api/state`. `ui/src/operations`: a second view with a scorecard, a headroom table, and a chart of every measurement of every pump. New Grafana panels, and browser tests in `ui/e2e`. Design: `docs/superpowers/specs/2026-12-22-operations-view-design.md`.
 
 Done when, for each: `dotnet build` has no warnings, `dotnet test` and the UI tests pass, CI is green on the pull request, and the documents match the code.
 
