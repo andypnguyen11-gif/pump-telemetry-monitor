@@ -205,7 +205,7 @@ To go further, partition by device id: one channel and one detector per partitio
 
 ## Design decisions
 
-Built with Claude Code, guided by the rules in `CLAUDE.md`. These are the choices that shaped it, including the ones that were turned down.
+These are the choices that shaped it, including the ones that were turned down.
 
 - **Producers never wait.** Making producers wait when the channel is full (`Wait` mode) was rejected, because a slow consumer must never stall a device. The channel drops its oldest reading and counts it.
 - **Measure, then trust.** The load test was written to get real numbers, and its first run exposed a bottleneck in the storage writer that the unit tests had not. The fix began with a failing test.
