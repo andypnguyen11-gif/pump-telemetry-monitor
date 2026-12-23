@@ -5,6 +5,7 @@ using Npgsql;
 using OpenTelemetry.Exporter;
 using OpenTelemetry.Metrics;
 using OpenTelemetry.Resources;
+using PumpTelemetry.Alerts;
 using PumpTelemetry.Dashboard.Metrics;
 using PumpTelemetry.Dashboard.Storage;
 using PumpTelemetry.Models;
@@ -67,13 +68,15 @@ public static class DashboardHost
         builder.Services.AddSingleton(services => new MonitorSession(
             services.GetRequiredService<EventBroadcaster>(),
             services.GetRequiredService<TimeProvider>(),
-            observers: [.. Observers(storage, services.GetRequiredService<PipelineMetrics>())],
+            observers: [.. Observers(storage, services)],
             createSource: settings.Mqtt is { } mqtt
                 ? () => new MqttSource(mqtt, services.GetRequiredService<TimeProvider>())
                 : null,
             demo: settings.DemoMode));
         AddDemoMode(builder.Services, settings);
         builder.Services.AddSingleton(services => new PipelineMetrics(services.GetRequiredService<TimeProvider>(), storage.Writer));
+        builder.Services.AddSingleton(_ => new PlantMetrics(new AlertOptions()));
+        builder.Services.AddSingleton<AlertInsights>();
         AddMetricsExport(builder.Services, settings);
         builder.Services.ConfigureHttpJsonOptions(options =>
         {
@@ -147,9 +150,11 @@ public static class DashboardHost
         });
     }
 
-    private static IEnumerable<IPipelineObserver> Observers(StorageFeature storage, PipelineMetrics metrics)
+    private static IEnumerable<IPipelineObserver> Observers(StorageFeature storage, IServiceProvider services)
     {
-        yield return metrics;
+        yield return services.GetRequiredService<PipelineMetrics>();
+        yield return services.GetRequiredService<PlantMetrics>();
+        yield return services.GetRequiredService<AlertInsights>();
         if (storage.Writer is not null)
         {
             yield return storage.Writer;
@@ -230,6 +235,33 @@ public static class DashboardHost
             }
         });
 
+        // How well the alerting has done since the host started. Kept in memory, so it needs no database.
+        app.MapGet("/api/insights", (AlertInsights insights) => insights.Snapshot());
+
+        // What the trend charts start from: the stored readings of the last while, thinned to a few
+        // hundred points a pump, and the alerts raised in that time.
+        app.MapGet("/api/history", async (int? minutes, StorageFeature storage, TimeProvider timeProvider, CancellationToken cancellationToken) =>
+        {
+            var span = TimeSpan.FromMinutes(Math.Clamp(minutes ?? 5, 1, HistoryDto.MaxMinutes));
+            var bucket = HistoryDto.BucketFor(span);
+            if (storage.Store is null)
+            {
+                return Results.Json(HistoryDto.Empty(bucket), DashboardJson.Options);
+            }
+
+            try
+            {
+                var since = timeProvider.GetUtcNow() - span;
+                var points = await storage.Store.HistoryAsync(since, bucket, cancellationToken);
+                var alerts = await storage.Store.AlertsSinceAsync(since, HistoryDto.MaxAlerts, cancellationToken);
+                return Results.Json(HistoryDto.From(bucket, points, alerts), DashboardJson.Options);
+            }
+            catch (Exception ex) when (ex is NpgsqlException or TimeoutException)
+            {
+                return Reason(StatusCodes.Status503ServiceUnavailable, "The database is not reachable.");
+            }
+        });
+
         // Everything that changes the run goes through this group, so demo mode can limit it in one place.
         var controls = app.MapGroup("/api");
         if (settings.DemoMode)
@@ -257,7 +289,7 @@ public static class DashboardHost
             };
         });
 
-        controls.MapPost("/alerts/{deviceId}/{type}/ack", (string deviceId, string type, MonitorSession session) =>
+        controls.MapPost("/alerts/{deviceId}/{type}/ack", (string deviceId, string type, MonitorSession session, AlertInsights insights) =>
         {
             // A number parses as an enum too, so only a name is accepted.
             if (!Enum.TryParse<AlertType>(type, ignoreCase: true, out var alertType) || !Enum.IsDefined(alertType) || int.TryParse(type, out _))
@@ -265,9 +297,13 @@ public static class DashboardHost
                 return Reason(StatusCodes.Status404NotFound, $"Unknown alert type '{type}'.");
             }
 
-            return session.AcknowledgeAlert(deviceId, alertType)
-                ? Results.NoContent()
-                : Reason(StatusCodes.Status409Conflict, "That alert is not active.");
+            if (!session.AcknowledgeAlert(deviceId, alertType))
+            {
+                return Reason(StatusCodes.Status409Conflict, "That alert is not active.");
+            }
+
+            insights.Acknowledged(deviceId, alertType);
+            return Results.NoContent();
         });
 
         controls.MapPost("/consumer/delay", async (HttpContext context, MonitorSession session) =>

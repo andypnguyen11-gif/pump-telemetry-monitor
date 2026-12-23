@@ -33,7 +33,7 @@ public sealed class PipelineMetrics : IPipelineObserver, IDisposable
         _readingsDropped = Meter.CreateCounter<long>(
             "pump.readings.dropped", "{reading}", "Readings a full channel discarded before the consumer saw them.");
         _alertsRaised = Meter.CreateCounter<long>(
-            "pump.alerts.raised", "{alert}", "Alerts raised, by type and device.");
+            "pump.alerts.raised", "{alert}", "Alerts raised, by type, severity, and device.");
         _channelWait = Meter.CreateHistogram(
             "pump.channel.wait",
             "ms",
@@ -100,6 +100,7 @@ public sealed class PipelineMetrics : IPipelineObserver, IDisposable
             _alertsRaised.Add(
                 1,
                 new KeyValuePair<string, object?>("type", alert.Type.ToString()),
+                new KeyValuePair<string, object?>("severity", alert.Severity.ToString()),
                 new KeyValuePair<string, object?>("device", alert.DeviceId));
         }
 

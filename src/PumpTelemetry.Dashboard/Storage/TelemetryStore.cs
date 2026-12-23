@@ -106,20 +106,63 @@ public sealed class TelemetryStore(NpgsqlDataSource dataSource)
         await using var command = dataSource.CreateCommand(
             "SELECT type, severity, device_id, raised_at, detail FROM alerts ORDER BY raised_at DESC, id DESC LIMIT $1");
         command.Parameters.AddWithValue(limit);
+        return await ReadAlertsAsync(command, cancellationToken);
+    }
 
-        var alerts = new List<Alert>();
+    /// <summary>
+    /// The readings since <paramref name="since"/>, one point per device for each stretch of
+    /// <paramref name="bucket"/>, oldest first. A point holds the worst value of its stretch: the highest
+    /// pressure, temperature, and vibration and the lowest flow, so a short spike is never averaged away.
+    /// </summary>
+    public async Task<IReadOnlyList<HistoryPoint>> HistoryAsync(
+        DateTimeOffset since,
+        TimeSpan bucket,
+        CancellationToken cancellationToken = default)
+    {
+        await EnsureSchemaAsync(cancellationToken);
+        await using var command = dataSource.CreateCommand(
+            """
+            SELECT device_id, date_bin($1, recorded_at, TIMESTAMPTZ '2000-01-01') AS bucket,
+                   max(pressure), max(temperature), min(flow), max(vibration)
+            FROM readings
+            WHERE recorded_at >= $2
+            GROUP BY device_id, bucket
+            ORDER BY device_id, bucket
+            """);
+        command.Parameters.AddWithValue(bucket);
+        command.Parameters.AddWithValue(since.ToUniversalTime());
+
+        var points = new List<HistoryPoint>();
         await using var reader = await command.ExecuteReaderAsync(cancellationToken);
         while (await reader.ReadAsync(cancellationToken))
         {
-            alerts.Add(new Alert(
-                Enum.Parse<AlertType>(reader.GetString(0)),
-                Enum.Parse<AlertSeverity>(reader.GetString(1)),
-                reader.GetString(2),
-                reader.GetFieldValue<DateTimeOffset>(3),
-                reader.GetString(4)));
+            points.Add(new HistoryPoint(
+                reader.GetString(0),
+                reader.GetFieldValue<DateTimeOffset>(1),
+                reader.GetDouble(2),
+                reader.GetDouble(3),
+                reader.GetDouble(4),
+                reader.GetDouble(5)));
         }
 
-        return alerts;
+        return points;
+    }
+
+    /// <summary>The alerts raised since <paramref name="since"/>, newest first, at most <paramref name="limit"/> of them.</summary>
+    public async Task<IReadOnlyList<Alert>> AlertsSinceAsync(
+        DateTimeOffset since,
+        int limit,
+        CancellationToken cancellationToken = default)
+    {
+        await EnsureSchemaAsync(cancellationToken);
+        await using var command = dataSource.CreateCommand(
+            """
+            SELECT type, severity, device_id, raised_at, detail FROM alerts
+            WHERE raised_at >= $1 ORDER BY raised_at DESC, id DESC LIMIT $2
+            """);
+        command.Parameters.AddWithValue(since.ToUniversalTime());
+        command.Parameters.AddWithValue(limit);
+        return await ReadAlertsAsync(command, cancellationToken);
     }
 
     /// <summary>Deletes readings and alerts recorded before <paramref name="cutoff"/> and returns how many rows went.</summary>
@@ -142,6 +185,23 @@ public sealed class TelemetryStore(NpgsqlDataSource dataSource)
         await EnsureSchemaAsync(cancellationToken);
         await using var command = dataSource.CreateCommand("SELECT count(*) FROM readings");
         return (long)(await command.ExecuteScalarAsync(cancellationToken))!;
+    }
+
+    private static async Task<IReadOnlyList<Alert>> ReadAlertsAsync(NpgsqlCommand command, CancellationToken cancellationToken)
+    {
+        var alerts = new List<Alert>();
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        while (await reader.ReadAsync(cancellationToken))
+        {
+            alerts.Add(new Alert(
+                Enum.Parse<AlertType>(reader.GetString(0)),
+                Enum.Parse<AlertSeverity>(reader.GetString(1)),
+                reader.GetString(2),
+                reader.GetFieldValue<DateTimeOffset>(3),
+                reader.GetString(4)));
+        }
+
+        return alerts;
     }
 
     // COPY is the fastest way into Postgres, but it cannot skip rows that already exist. So the batch is

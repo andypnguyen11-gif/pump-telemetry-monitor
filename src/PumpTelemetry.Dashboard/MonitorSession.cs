@@ -25,7 +25,8 @@ public sealed record SessionState(
     bool ConsumerPaused,
     string Ingest,
     bool Demo,
-    IReadOnlyList<ActiveAlertDto> ActiveAlerts);
+    IReadOnlyList<ActiveAlertDto> ActiveAlerts,
+    LimitsDto Limits);
 
 /// <summary>
 /// Owns one run of the pipeline at a time and the controls the browser can use on it. The run itself is
@@ -191,7 +192,8 @@ public sealed class MonitorSession(
                 broadcaster.ConsumerPaused,
                 _ingest,
                 demo,
-                broadcaster.ActiveAlerts);
+                broadcaster.ActiveAlerts,
+                LimitsDto.From(_options));
         }
     }
 
