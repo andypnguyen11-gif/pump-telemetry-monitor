@@ -371,7 +371,7 @@ One rule held for all of them: the core keeps its rule of no database, network, 
 
 - [x] **PR 20: Pump model, machine faults, and plant tags.** `Simulation/PumpModel` and `PumpSpec`. A reading gains flow, vibration, and motor current. Four machine faults (bearing wear, cavitation, blocked discharge, dry run) are requested like a spike and unfold over time. The devices are renamed to plant tags with display names. The MQTT payload, the `readings` table, the host's events, and the pump cards carry the new values. Design: `docs/superpowers/specs/2026-12-22-realistic-plant-design.md`.
 - [x] **PR 21: Alert severity, limit alerts, trend warnings, and acknowledge.** `Alert` gains a severity. `Alerts/LimitState` and `Alerts/Trend` give the detector three limit alerts that behave as states (`VibrationHigh`, `TemperatureHigh`, `FlowLow`) and a `TrendWarning` for a value on course to pass its limit. `AlertDetector.ActiveAlerts` reports what holds now, and the host's `AlertAcknowledgements` and `POST /api/alerts/{deviceId}/{type}/ack` let an operator acknowledge it. The `alerts` table gains `severity`, and the page gains an Active alerts panel.
-- [ ] **PR 22: The plant in 3D.**
+- [x] **PR 22: The plant in 3D.** `ui/src/plant`: `visuals.ts` (pure, tested) turns a reading and the active alerts into what to draw, `PlantScene.ts` draws it with Three.js, and `PlantView.tsx` puts it at the top of the page as a lazy chunk. Honors reduced motion and falls back to a note without WebGL.
 
 Done when, for each: `dotnet build` has no warnings, `dotnet test` and the UI tests pass, CI is green on the pull request, and the documents match the code.
 

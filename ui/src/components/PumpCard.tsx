@@ -13,6 +13,8 @@ interface Props {
   pump: PumpState
   pressureThreshold: number
   running: boolean
+  /** True when this is the pump the 3D view is looking at. */
+  selected: boolean
 }
 
 // Machine faults unfold over most of a minute, where the three buttons above them act on one reading.
@@ -28,7 +30,7 @@ function y(pressure: number): number {
   return PAD + (HEIGHT - 2 * PAD) * (1 - (clamped - MIN_PSI) / (MAX_PSI - MIN_PSI))
 }
 
-export function PumpCard({ pump, pressureThreshold, running }: Props) {
+export function PumpCard({ pump, pressureThreshold, running, selected }: Props) {
   const [error, run] = useControl()
   const reading = pump.lastReading
   const above = reading !== undefined && reading.pressure > pressureThreshold
@@ -36,7 +38,7 @@ export function PumpCard({ pump, pressureThreshold, running }: Props) {
   const points = pump.pressures.map((pressure, index) => ({ x: PAD + index * step, y: y(pressure), pressure }))
 
   return (
-    <article className="pump-card">
+    <article className={selected ? 'pump-card selected' : 'pump-card'}>
       <div className="pump-head">
         <h3>{pump.deviceId}</h3>
         <span className="muted">seq {reading?.sequenceNumber ?? '–'}</span>

@@ -5,6 +5,10 @@ import { defineConfig } from 'vitest/config'
 // so the page and the API look like one origin to the browser.
 export default defineConfig({
   plugins: [react()],
+  build: {
+    // The 3D view is one chunk, mostly Three.js, and is fetched after the rest of the page has drawn.
+    chunkSizeWarningLimit: 700,
+  },
   server: {
     proxy: {
       '/api': 'http://localhost:5180',

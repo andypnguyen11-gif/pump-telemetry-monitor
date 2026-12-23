@@ -11,7 +11,7 @@ Thick arrows are data moving at runtime. Everything outside the "Core pipeline" 
 
 ```mermaid
 flowchart LR
-    browser(["Browser<br/>React page"])
+    browser(["Browser<br/>React page, 3D pump hall"])
 
     subgraph devicesproc["PumpTelemetry.Devices: separate process"]
         publisher["MqttDevicePublisher x4<br/>same DeviceSimulator as the core"]
