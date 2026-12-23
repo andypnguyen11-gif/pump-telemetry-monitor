@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using PumpTelemetry.Alerts;
 using PumpTelemetry.Models;
 using PumpTelemetry.Pipeline;
 using PumpTelemetry.Simulation;
@@ -64,6 +65,24 @@ public sealed record AlertDto(AlertType Type, AlertSeverity Severity, string Dev
 
 /// <summary>A condition that holds right now, and whether someone has acknowledged it.</summary>
 public sealed record ActiveAlertDto(string DeviceId, AlertType Type, AlertSeverity Severity, bool Acknowledged);
+
+/// <summary>The limits the detector alerts on, so the page can draw them and say how close a value is.</summary>
+public sealed record LimitsDto(
+    double Pressure,
+    double VibrationWarning,
+    double VibrationCritical,
+    double TemperatureWarning,
+    double TemperatureCritical,
+    double FlowLow)
+{
+    public static LimitsDto From(AlertOptions options) => new(
+        options.PressureThreshold,
+        options.VibrationWarning,
+        options.VibrationCritical,
+        options.TemperatureWarning,
+        options.TemperatureCritical,
+        options.FlowLowThreshold);
+}
 
 public sealed record DeviceDto(string DeviceId, long HighestSequence, double QuietSeconds, bool SilenceAlerted);
 

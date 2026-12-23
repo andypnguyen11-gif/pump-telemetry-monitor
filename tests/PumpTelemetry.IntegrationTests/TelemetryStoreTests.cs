@@ -175,4 +175,50 @@ public class TelemetryStoreTests(PostgresFixture postgres)
 
         Assert.Equal(5_000, await store.CountReadingsAsync());
     }
+
+    [Fact]
+    public async Task History_gives_one_point_for_each_stretch_of_time_holding_its_worst_values()
+    {
+        var store = await postgres.EmptyStoreAsync();
+
+        // Readings at 12:00:01 to 12:00:05, one a second, with pressure and flow rising by one each time.
+        await store.WriteAsync([Reading(1), Reading(2), Reading(3), Reading(4), Reading(5)], []);
+
+        var history = await store.HistoryAsync(Start, TimeSpan.FromSeconds(2));
+
+        Assert.Equal(
+            [
+                new HistoryPoint("pump-1", Start, 71.5, 40.25, 401.5, 1.125),
+                new HistoryPoint("pump-1", Start.AddSeconds(2), 73.5, 40.25, 402.5, 1.125),
+                new HistoryPoint("pump-1", Start.AddSeconds(4), 75.5, 40.25, 404.5, 1.125),
+            ],
+            history);
+    }
+
+    [Fact]
+    public async Task History_keeps_devices_apart_and_leaves_out_what_is_older_than_asked_for()
+    {
+        var store = await postgres.EmptyStoreAsync();
+        await store.WriteAsync([Reading(1), Reading(10), Reading(10, "pump-2")], []);
+
+        var history = await store.HistoryAsync(Start.AddSeconds(10), TimeSpan.FromSeconds(1));
+
+        Assert.Equal(
+            [
+                new HistoryPoint("pump-1", Start.AddSeconds(10), 80.5, 40.25, 410.5, 1.125),
+                new HistoryPoint("pump-2", Start.AddSeconds(10), 80.5, 40.25, 410.5, 1.125),
+            ],
+            history);
+    }
+
+    [Fact]
+    public async Task Alerts_since_a_time_are_the_newest_first_up_to_the_limit()
+    {
+        var store = await postgres.EmptyStoreAsync();
+        await store.WriteAsync([], [PressureAlert(1), PressureAlert(2), PressureAlert(3), PressureAlert(4)]);
+
+        var alerts = await store.AlertsSinceAsync(Start.AddSeconds(2), 2);
+
+        Assert.Equal([PressureAlert(4), PressureAlert(3)], alerts);
+    }
 }

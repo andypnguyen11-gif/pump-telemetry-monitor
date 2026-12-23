@@ -203,4 +203,51 @@ public class DashboardHostTests
 
         Assert.False(session.GetState().Running);
     }
+
+    [Fact]
+    public async Task The_state_carries_the_limits_the_detector_alerts_on()
+    {
+        var (app, client) = await StartAsync();
+        await using (app)
+        using (client)
+        {
+            var limits = JsonDocument.Parse(await client.GetStringAsync("/api/state")).RootElement.GetProperty("limits");
+
+            Assert.Equal(
+                """{"pressure":100,"vibrationWarning":2.8,"vibrationCritical":7.1,"temperatureWarning":80,"temperatureCritical":95,"flowLow":150}""",
+                limits.GetRawText());
+        }
+    }
+
+    [Fact]
+    public async Task The_insights_answer_before_anything_has_happened()
+    {
+        var (app, client) = await StartAsync();
+        await using (app)
+        using (client)
+        {
+            var insights = JsonDocument.Parse(await client.GetStringAsync("/api/insights")).RootElement;
+
+            Assert.Equal(0, insights.GetProperty("trendHits").GetInt32());
+            Assert.Equal(0, insights.GetProperty("acknowledged").GetInt32());
+            Assert.Equal(JsonValueKind.Null, insights.GetProperty("averageLeadSeconds").ValueKind);
+        }
+    }
+
+    [Theory]
+    [InlineData("/api/history", 2)]
+    [InlineData("/api/history?minutes=30", 8)]
+    [InlineData("/api/history?minutes=120", 30)]
+    [InlineData("/api/history?minutes=99999", 360)]
+    public async Task With_no_database_the_history_is_empty_and_names_the_size_of_a_point(string path, int bucketSeconds)
+    {
+        var (app, client) = await StartAsync();
+        await using (app)
+        using (client)
+        {
+            var history = await client.GetStringAsync(path);
+
+            Assert.Equal($$"""{"stored":false,"bucketSeconds":{{bucketSeconds}},"series":[],"alerts":[]}""", history);
+        }
+    }
 }

@@ -96,14 +96,14 @@ public class PipelineMetricsTests : IDisposable
     }
 
     [Fact]
-    public async Task Each_alert_is_counted_by_type_and_device()
+    public async Task Each_alert_is_counted_by_type_severity_and_device()
     {
         var metrics = Metrics();
         var alert = new Alert(AlertType.PressureHigh, AlertSeverity.Critical, "pump-2", Start, "pressure 130.0 psi is above 100.0");
 
         await metrics.OnMessageHandledAsync(Reading("pump-2", _clock.GetTimestamp(), 0, alert));
 
-        Assert.Equal([("pump.alerts.raised", 1, "type=PressureHigh,device=pump-2")], Named("pump.alerts.raised"));
+        Assert.Equal([("pump.alerts.raised", 1, "type=PressureHigh,severity=Critical,device=pump-2")], Named("pump.alerts.raised"));
     }
 
     [Fact]
