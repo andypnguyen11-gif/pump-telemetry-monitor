@@ -1,4 +1,5 @@
-import { requestFault, type FaultKind } from '../api'
+import { requestFault } from '../api'
+import { machineFaults } from './machineFaults'
 import type { PumpState } from '../state'
 import { useControl } from './useControl'
 
@@ -16,14 +17,6 @@ interface Props {
   /** True when this is the pump the 3D view is looking at. */
   selected: boolean
 }
-
-// Machine faults unfold over most of a minute, where the three buttons above them act on one reading.
-const machineFaults: { kind: FaultKind; label: string }[] = [
-  { kind: 'bearing-wear', label: 'Bearing wear' },
-  { kind: 'cavitation', label: 'Cavitation' },
-  { kind: 'blocked-discharge', label: 'Blocked discharge' },
-  { kind: 'dry-run', label: 'Dry run' },
-]
 
 function y(pressure: number): number {
   const clamped = Math.min(MAX_PSI, Math.max(MIN_PSI, pressure))

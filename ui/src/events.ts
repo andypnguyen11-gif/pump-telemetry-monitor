@@ -148,6 +148,48 @@ export type DashboardEvent =
   | ShutdownStepEvent
   | RunStopped
 
+/** The limits the detector alerts on. A value must stay under each of them, except flow, which must stay over. */
+export interface Limits {
+  pressure: number
+  vibrationWarning: number
+  vibrationCritical: number
+  temperatureWarning: number
+  temperatureCritical: number
+  flowLow: number
+}
+
+/** The answer from GET /api/insights: how the alerting has done since the host started. An average is null until there is something to average. */
+export interface InsightsDto {
+  trendHits: number
+  trendMisses: number
+  trendPending: number
+  averageLeadSeconds: number | null
+  lastLeadSeconds: number | null
+  acknowledged: number
+  averageAcknowledgeSeconds: number | null
+  unacknowledgedCritical: number
+  unacknowledgedWarning: number
+  conditionsEnded: number
+  averageConditionSeconds: number | null
+}
+
+/** One pump's worst values over one stretch of time. T is the start of the stretch, in milliseconds since 1970. */
+export interface HistoryPoint {
+  t: number
+  pressure: number
+  temperature: number
+  flow: number
+  vibration: number
+}
+
+/** The answer from GET /api/history. Stored is false when the host has no database. Alerts are newest first. */
+export interface HistoryDto {
+  stored: boolean
+  bucketSeconds: number
+  series: { deviceId: string; points: HistoryPoint[] }[]
+  alerts: AlertDto[]
+}
+
 /** The answer from GET /api/state. */
 export interface ServerState {
   running: boolean
@@ -162,6 +204,7 @@ export interface ServerState {
   /** True on a public page, where the host undoes a pause, a stop, or a slowed consumer after a while. */
   demo: boolean
   activeAlerts: ActiveAlertDto[]
+  limits: Limits
 }
 
 /** The answer from GET /api/storage. Enabled is false when the host runs without a database. */

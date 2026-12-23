@@ -15,6 +15,9 @@ const keys: ComponentKey[] = [
   'stats',
   'storage',
   'shutdown',
+  'scorecard',
+  'headroom',
+  'trends',
 ]
 const repositoryRoot = resolve(import.meta.dirname, '../..')
 
@@ -31,7 +34,7 @@ describe('explanations', () => {
     expect(existsSync(resolve(repositoryRoot, explanations[key].source))).toBe(true)
   })
 
-  it('covers exactly the eleven components', () => {
+  it('covers exactly the fourteen components', () => {
     expect(Object.keys(explanations).sort()).toEqual([...keys].sort())
   })
 })

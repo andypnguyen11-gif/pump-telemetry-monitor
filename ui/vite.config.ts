@@ -16,5 +16,7 @@ export default defineConfig({
   },
   test: {
     environment: 'node',
+    // The browser tests in e2e/ are run by Playwright against a running host, not by Vitest.
+    exclude: ['e2e/**', 'node_modules/**'],
   },
 })
