@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Limits, ReadingDto } from '../events'
-import { headrooms, over, tightest, under } from './headroom'
+import { headroomLevel, headrooms, over, tightest, under } from './headroom'
 
 const limits: Limits = {
   pressure: 100,
@@ -68,5 +68,22 @@ describe('headroom', () => {
 
   it('there is no tightest of nothing', () => {
     expect(tightest([])).toBeUndefined()
+  })
+})
+
+describe('headroomLevel', () => {
+  it('is past at the limit and beyond it', () => {
+    expect(headroomLevel(0)).toBe('past')
+    expect(headroomLevel(-12)).toBe('past')
+  })
+
+  it('is close under 15%', () => {
+    expect(headroomLevel(0.1)).toBe('close')
+    expect(headroomLevel(14.9)).toBe('close')
+  })
+
+  it('is ok from 15% up', () => {
+    expect(headroomLevel(15)).toBe('ok')
+    expect(headroomLevel(100)).toBe('ok')
   })
 })

@@ -12,7 +12,7 @@ export function ChannelView({ depth, capacity, dropped }: Props) {
   return (
     <div className="channel">
       <div
-        className="meter"
+        className={full ? 'meter meter-close' : 'meter'}
         role="meter"
         aria-label="Messages waiting in the channel"
         aria-valuemin={0}

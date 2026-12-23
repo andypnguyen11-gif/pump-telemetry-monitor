@@ -13,6 +13,15 @@ interface Props {
   onSelect: (deviceId: string | null) => void
 }
 
+// What each moving part of the scene stands for.
+const legend: [string, string][] = [
+  ['Impeller', 'motor running'],
+  ['Particles', 'flow'],
+  ['Bearing glow', 'temperature'],
+  ['Shaking', 'vibration'],
+  ['Beacon', 'active alerts, flashing until acknowledged'],
+]
+
 /** Asks the browser for a WebGL context on a spare canvas, which is the only way to find out. */
 function canDrawWebGl(): boolean {
   try {
@@ -77,45 +86,52 @@ export default function PlantView({ pumps, activeAlerts, live, selected, onSelec
 
   return (
     <div className="plant">
-      <div ref={container} className="plant-canvas" role="img" aria-label="A 3D view of the pumps, driven by their live readings" />
+      <div className="plant-stage">
+        <div ref={container} className="plant-canvas" role="img" aria-label="A 3D view of the pumps, driven by their live readings" />
 
-      {/* The same choice as clicking a pump in the scene, for a keyboard or a screen reader. */}
-      <div className="plant-picker" role="group" aria-label="Look at one pump">
-        <button type="button" aria-pressed={selected === null} onClick={() => onSelect(null)}>
-          All pumps
-        </button>
-        {pumps.map((pump) => (
-          <button key={pump.deviceId} type="button" aria-pressed={selected === pump.deviceId} onClick={() => onSelect(pump.deviceId)}>
-            {pump.deviceId}
+        {/* The same choice as clicking a pump in the scene, for a keyboard or a screen reader. */}
+        <div className="plant-picker" role="group" aria-label="Look at one pump">
+          <button type="button" aria-pressed={selected === null} onClick={() => onSelect(null)}>
+            All pumps
           </button>
-        ))}
+          {pumps.map((pump) => (
+            <button key={pump.deviceId} type="button" aria-pressed={selected === pump.deviceId} onClick={() => onSelect(pump.deviceId)}>
+              {pump.deviceId}
+            </button>
+          ))}
+        </div>
+
+        {focus !== undefined && (
+          <div className="plant-readout" aria-live="off">
+            <strong>{focus.deviceId}</strong> <span>{focus.name}</span>
+            {reading === undefined ? (
+              <p>No reading yet.</p>
+            ) : (
+              <dl>
+                <dt>Pressure</dt>
+                <dd>{reading.pressure.toFixed(1)} psi</dd>
+                <dt>Flow</dt>
+                <dd>{reading.flow.toFixed(0)} gpm</dd>
+                <dt>Vibration</dt>
+                <dd>{reading.vibration.toFixed(1)} mm/s</dd>
+                <dt>Bearing</dt>
+                <dd>{reading.temperature.toFixed(0)} °C</dd>
+                <dt>Motor</dt>
+                <dd>{reading.motorCurrent.toFixed(0)} A</dd>
+              </dl>
+            )}
+          </div>
+        )}
       </div>
 
-      {focus !== undefined && (
-        <div className="plant-readout" aria-live="off">
-          <strong>{focus.deviceId}</strong> <span>{focus.name}</span>
-          {reading === undefined ? (
-            <p>No reading yet.</p>
-          ) : (
-            <dl>
-              <dt>Pressure</dt>
-              <dd>{reading.pressure.toFixed(1)} psi</dd>
-              <dt>Flow</dt>
-              <dd>{reading.flow.toFixed(0)} gpm</dd>
-              <dt>Vibration</dt>
-              <dd>{reading.vibration.toFixed(1)} mm/s</dd>
-              <dt>Bearing</dt>
-              <dd>{reading.temperature.toFixed(0)} °C</dd>
-              <dt>Motor</dt>
-              <dd>{reading.motorCurrent.toFixed(0)} A</dd>
-            </dl>
-          )}
-        </div>
-      )}
-
-      <p className="plant-legend">
-        Impeller: motor running. Particles: flow. Bearing glow: temperature. Shaking: vibration. Beacon: active alerts, flashing until acknowledged. Drag to look around, click a pump to look closer.
-      </p>
+      <ul className="plant-legend">
+        {legend.map(([part, meaning]) => (
+          <li key={part}>
+            <strong>{part}</strong> {meaning}
+          </li>
+        ))}
+        <li className="plant-hint">Drag to look around. Click a pump to look closer.</li>
+      </ul>
     </div>
   )
 }

@@ -8,7 +8,7 @@ export function ActiveAlerts({ alerts }: { alerts: ActiveAlertDto[] }) {
   const [error, run] = useControl()
 
   if (alerts.length === 0) {
-    return <p className="muted">Nothing is active. Every pump is inside its limits.</p>
+    return <p className="empty-ok">Nothing is active. Every pump is inside its limits.</p>
   }
 
   return (
