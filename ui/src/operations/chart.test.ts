@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import type { HistoryPoint, Limits } from '../events'
-import { domain, measures, nearest, path, scale, segments } from './chart'
+import type { AlertDto, HistoryPoint, Limits } from '../events'
+import { alertsNear, countByType, domain, limitNote, measures, nearest, path, scale, segments } from './chart'
 
 function point(seconds: number): HistoryPoint {
   return { t: seconds * 1000, pressure: 70, temperature: 40, flow: 400, vibration: 1 }
@@ -114,6 +114,68 @@ describe('measures', () => {
         ],
       ],
       ['flow', [{ value: 150, level: 'critical' }]],
+    ])
+  })
+})
+
+describe('limitNote', () => {
+  const pressure = measures.find((measure) => measure.key === 'pressure')!
+  const flow = measures.find((measure) => measure.key === 'flow')!
+
+  it('says how far under a limit a value is, as a percentage of the limit', () => {
+    expect(limitNote(75, { value: 100, level: 'critical' }, pressure)).toEqual({ level: 'critical', past: false, text: '25% below critical 100' })
+  })
+
+  it('says a value over the limit is past it', () => {
+    expect(limitNote(130, { value: 100, level: 'critical' }, pressure)).toEqual({ level: 'critical', past: true, text: 'past critical 100' })
+  })
+
+  it('does not count a value exactly at the limit as past it, because that does not alert', () => {
+    expect(limitNote(2.8, { value: 2.8, level: 'warning' }, measures[1]!)).toEqual({ level: 'warning', past: false, text: '0% below warning 2.8' })
+  })
+
+  it('measures flow the other way round, because flow must stay above its limit', () => {
+    expect(limitNote(450, { value: 150, level: 'critical' }, flow)).toEqual({ level: 'critical', past: false, text: '200% above critical 150' })
+    expect(limitNote(0, { value: 150, level: 'critical' }, flow)).toEqual({ level: 'critical', past: true, text: 'past critical 150' })
+  })
+})
+
+describe('alertsNear', () => {
+  function alertAt(seconds: number): AlertDto {
+    return { type: 'pressureHigh', severity: 'critical', deviceId: 'P-101A', timestamp: new Date(seconds * 1000).toISOString(), detail: `at ${seconds}` }
+  }
+
+  it('keeps the alerts raised during the stretch of time a point stands for, oldest first', () => {
+    const alerts = [alertAt(13), alertAt(10), alertAt(11.9), alertAt(9.9), alertAt(12)]
+
+    expect(alertsNear(alerts, 10_000, 2).map((alert) => alert.detail)).toEqual(['at 10', 'at 11.9'])
+  })
+
+  it('is empty when nothing was raised then', () => {
+    expect(alertsNear([alertAt(1)], 10_000, 2)).toEqual([])
+  })
+})
+
+describe('countByType', () => {
+  function raised(type: AlertDto['type'], severity: AlertDto['severity']): AlertDto {
+    return { type, severity, deviceId: 'P-101A', timestamp: '2026-01-01T00:00:00Z', detail: '' }
+  }
+
+  it('counts repeats of one kind of alert as one line, in the order each kind was first raised', () => {
+    const alerts = [raised('trendWarning', 'warning'), raised('pressureHigh', 'critical'), raised('pressureHigh', 'critical')]
+
+    expect(countByType(alerts)).toEqual([
+      { type: 'trendWarning', severity: 'warning', count: 1 },
+      { type: 'pressureHigh', severity: 'critical', count: 2 },
+    ])
+  })
+
+  it('keeps the two severities of one kind apart', () => {
+    const alerts = [raised('vibrationHigh', 'warning'), raised('vibrationHigh', 'critical')]
+
+    expect(countByType(alerts)).toEqual([
+      { type: 'vibrationHigh', severity: 'warning', count: 1 },
+      { type: 'vibrationHigh', severity: 'critical', count: 1 },
     ])
   })
 })

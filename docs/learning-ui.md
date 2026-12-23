@@ -72,7 +72,7 @@ The look follows a few rules, most of them borrowed from how control room screen
 |---|---|
 | Alert scorecard | How well the alerting has worked since the host started: how many trend warnings came true, how much notice they gave, how long alerts waited to be acknowledged, how many are waiting now, and how long a condition lasted. |
 | Headroom | For each pump, how far each measurement is from its critical limit as a percentage of the limit, and which one is closest. A pump under 15% is marked close and its bar turns amber, and one at or past a limit is marked past. |
-| Trends | A chart of pressure, vibration, bearing temperature, and flow for each pump over the last 5 minutes, 30 minutes, or 2 hours. The dashed lines are the limits and the marks along the top are the alerts. Point at a chart to read a value and its time. Each pump has its machine fault buttons here too. |
+| Trends | A chart of pressure, vibration, bearing temperature, and flow for each pump over the last 5 minutes, 30 minutes, or 2 hours. The dashed lines are the limits and the marks along the top are the alerts. Point at a chart for a tooltip with the time, the value, how far it is from each limit as a percentage of that limit (or that it is past it), and the alerts raised in that stretch of time, with repeats counted on one line. Each pump has its machine fault buttons here too. |
 
 How the charts get their data:
 
@@ -164,7 +164,7 @@ The app needed a few additions so something outside it could watch and poke it. 
 
 ```bash
 dotnet test tests/PumpTelemetry.Tests   # 312 tests: the app, the hooks, the broadcaster, the session, the metrics
-cd ui && npm test                       # 171 tests: the screen state reducer, the status bar's summary, the explanation text, what the 3D view draws, and the trend charts
+cd ui && npm test                       # 179 tests: the screen state reducer, the status bar's summary, the explanation text, what the 3D view draws, and the trend charts
 cd ui && npm run e2e                    # 10 browser tests against a running host (Playwright)
 ```
 

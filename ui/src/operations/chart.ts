@@ -1,4 +1,4 @@
-import type { HistoryPoint, Limits } from '../events'
+import type { AlertDto, AlertSeverity, AlertType, HistoryPoint, Limits } from '../events'
 import type { MeasureKey } from './history'
 
 // The drawing's own units. The SVG scales to the width it is given.
@@ -18,6 +18,8 @@ export interface Measure {
   digits: number
   /** The range drawn when the values and limits all fit inside it, so a healthy pump's line does not fill the chart with noise. */
   base: [number, number]
+  /** True for a measurement that must stay above its limit, where the others must stay below theirs. */
+  lowIsBad?: true
   limits: (limits: Limits) => LimitLine[]
 }
 
@@ -58,6 +60,7 @@ export const measures: Measure[] = [
     unit: 'gpm',
     digits: 0,
     base: [0, 450],
+    lowIsBad: true,
     limits: (l) => [{ value: l.flowLow, level: 'critical' }],
   },
 ]
@@ -104,4 +107,54 @@ export function nearest(points: HistoryPoint[], t: number): HistoryPoint | undef
     (best, point) => (best === undefined || Math.abs(point.t - t) < Math.abs(best.t - t) ? point : best),
     undefined,
   )
+}
+
+export interface LimitNote {
+  level: LimitLine['level']
+  /** True when the value is on the wrong side of the limit. A value exactly at it is not, as in the detector. */
+  past: boolean
+  text: string
+}
+
+/** One line of a chart's tooltip: where a value stands against one limit, as a percentage of that limit. */
+export function limitNote(value: number, line: LimitLine, measure: Measure): LimitNote {
+  const room = measure.lowIsBad ? value - line.value : line.value - value
+  if (room < 0) {
+    return { level: line.level, past: true, text: `past ${line.level} ${line.value}` }
+  }
+
+  const percent = ((room / line.value) * 100).toFixed(0)
+  return { level: line.level, past: false, text: `${percent}% ${measure.lowIsBad ? 'above' : 'below'} ${line.level} ${line.value}` }
+}
+
+/** The alerts raised during the stretch of time the point at t stands for, oldest first. */
+export function alertsNear(alerts: AlertDto[], t: number, bucketSeconds: number): AlertDto[] {
+  const end = t + bucketSeconds * 1000
+  return alerts
+    .filter((alert) => {
+      const raised = Date.parse(alert.timestamp)
+      return raised >= t && raised < end
+    })
+    .sort((a, b) => Date.parse(a.timestamp) - Date.parse(b.timestamp))
+}
+
+export interface AlertCount {
+  type: AlertType
+  severity: AlertSeverity
+  count: number
+}
+
+/** One entry per kind and severity of alert, in the order each was first seen, so a burst of repeats is one line. */
+export function countByType(alerts: AlertDto[]): AlertCount[] {
+  const counts: AlertCount[] = []
+  for (const alert of alerts) {
+    const known = counts.find((count) => count.type === alert.type && count.severity === alert.severity)
+    if (known === undefined) {
+      counts.push({ type: alert.type, severity: alert.severity, count: 1 })
+    } else {
+      known.count++
+    }
+  }
+
+  return counts
 }
